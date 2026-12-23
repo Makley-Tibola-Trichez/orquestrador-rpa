@@ -1,0 +1,16 @@
+{
+  "versaoManifesto": 1,
+  "chave": "ola-python",
+  "comando": {
+    "executavel": "powershell.exe",
+    "argumentos": [
+      "-NoLogo",
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      "executar.ps1"
+    ]
+  }
+}

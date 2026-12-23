@@ -1,0 +1,95 @@
+/*
+ * Marca "lilas": Pomodoro Lilás × shadcn/ui.
+ * Fonte da verdade visual: packages/tokens/lilas/Design.md.
+ * Só sobrescreve valores do contrato (base.css). Nunca cria nomes novos.
+ */
+
+@import '@fontsource-variable/inter';
+@import './base.css';
+
+@theme {
+  --font-sans: 'Inter Variable', 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+  /* Neutros tingidos de lilás (substituem o gray do Tailwind) */
+  --color-gray-50: #faf9ff;
+  --color-gray-100: #f3f1fc;
+  --color-gray-200: #e7e4f5;
+  --color-gray-300: #d3cee8;
+  --color-gray-400: #9d97bc;
+  --color-gray-500: #655f85;
+  --color-gray-600: #433e5e;
+  --color-gray-700: #2c2745;
+  --color-gray-800: #1b1830;
+
+  --color-background: #ffffff;
+  --color-foreground: #1b1830;
+  --color-card: #ffffff;
+  --color-card-foreground: #1b1830;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #1b1830;
+
+  --color-primary: #6e56e8;
+  --color-primary-foreground: #ffffff;
+  --color-primary-light: #8b77f0;
+  --color-primary-lightest: #e6e1fd;
+  --color-primary-dark: #5640c9;
+  --color-primary-darkest: #402fa0;
+
+  --color-secondary: #e6e1fd;
+  --color-secondary-foreground: #402fa0;
+  --color-secondary-hover: #d9d0fb;
+  --color-secondary-soft: #f2effe;
+
+  --color-muted: #f3f1fc;
+  --color-muted-foreground: #655f85;
+  --color-accent: #f3f1fc;
+  --color-accent-foreground: #1b1830;
+  --color-border: #e7e4f5;
+  --color-input: #d3cee8;
+  --color-ring: #6e56e8;
+
+  /* Sidebar: fundo lilás-claro; item ativo em primary-lightest */
+  --color-sidebar: #faf9ff;
+  --color-sidebar-foreground: #433e5e;
+  --color-sidebar-accent: var(--color-primary-lightest);
+  --color-sidebar-accent-foreground: var(--color-primary-darkest);
+  --color-sidebar-border: #e7e4f5;
+  --color-sidebar-ring: var(--color-primary);
+
+  --color-accent-yellow: #ffb800;
+  --color-accent-green: #34b27b;
+
+  --color-destructive: #c62828;
+  --color-destructive-foreground: #ffffff;
+  --color-destructive-soft: #ffcdd2;
+  --color-success: #2e7d32;
+  --color-success-foreground: #ffffff;
+  --color-success-soft: #c8e6c9;
+  --color-warning: #f9a825;
+  --color-warning-foreground: #1b1830;
+  --color-warning-soft: #fff9c4;
+  --color-info: #1976d2;
+  --color-info-foreground: #ffffff;
+  --color-info-soft: #bbdefb;
+
+  /* Escala Pomodoro: xs 4 · sm 8 · md 12 · lg 16 (nomes do Tailwind: sm/md/lg/xl) */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  /* Raios semânticos */
+  --radius-badge: 4px;
+  --radius-input: 8px;
+  --radius-menu-item: 8px;
+  --radius-card: 12px;
+  --radius-menu: 12px;
+  --radius-dialog: 16px;
+  --radius-button: 8px;
+  --radius-button-round: 9999px;
+
+  --shadow-low: 0 1px 3px rgb(0 0 0 / 0.08);
+  --shadow-medium: 0 2px 8px rgb(0 0 0 / 0.12);
+  --shadow-high: 0 4px 16px rgb(0 0 0 / 0.16);
+  --shadow-highest: 0 8px 24px rgb(0 0 0 / 0.2);
+}

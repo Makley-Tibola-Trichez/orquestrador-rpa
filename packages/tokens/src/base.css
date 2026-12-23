@@ -1,0 +1,101 @@
+/*
+ * Contrato de tokens: todos os nomes de token com valores padrão (neutros).
+ * Cada marca (<marca>.css) importa este arquivo e sobrescreve só os VALORES,
+ * nunca cria nomes novos. Token que só uma marca precisa pertence ao app.
+ *
+ * Componentes de @repo/shared e @repo/global usam só estes nomes
+ * (bg-primary, rounded-card, shadow-low...), nunca valores fixos.
+ */
+
+@theme {
+  /* Fonte */
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+
+  /* Superfícies e texto */
+  --color-background: #ffffff;
+  --color-foreground: #18181b;
+  --color-card: #ffffff;
+  --color-card-foreground: #18181b;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #18181b;
+
+  /* Primária e escala */
+  --color-primary: #18181b;
+  --color-primary-foreground: #ffffff;
+  --color-primary-light: #3f3f46;
+  --color-primary-lightest: #f4f4f5;
+  --color-primary-dark: #09090b;
+  --color-primary-darkest: #000000;
+
+  /* Secundária */
+  --color-secondary: #f4f4f5;
+  --color-secondary-foreground: #18181b;
+  --color-secondary-hover: #e4e4e7;
+  --color-secondary-soft: #fafafa;
+
+  /* Papéis do shadcn */
+  --color-muted: #f4f4f5;
+  --color-muted-foreground: #71717a;
+  --color-accent: #f4f4f5;
+  --color-accent-foreground: #18181b;
+  --color-border: #e4e4e7;
+  --color-input: #d4d4d8;
+  --color-ring: #18181b;
+
+  /* Sidebar (menu lateral de aplicação) */
+  --color-sidebar: var(--color-background);
+  --color-sidebar-foreground: var(--color-foreground);
+  --color-sidebar-accent: var(--color-accent);
+  --color-sidebar-accent-foreground: var(--color-accent-foreground);
+  --color-sidebar-border: var(--color-border);
+  --color-sidebar-ring: var(--color-ring);
+
+  /* Destaques */
+  --color-accent-yellow: #facc15;
+  --color-accent-green: #22c55e;
+
+  /* Feedback */
+  --color-destructive: #dc2626;
+  --color-destructive-foreground: #ffffff;
+  --color-destructive-soft: #fee2e2;
+  --color-success: #16a34a;
+  --color-success-foreground: #ffffff;
+  --color-success-soft: #dcfce7;
+  --color-warning: #ca8a04;
+  --color-warning-foreground: #18181b;
+  --color-warning-soft: #fef9c3;
+  --color-info: #2563eb;
+  --color-info-foreground: #ffffff;
+  --color-info-soft: #dbeafe;
+
+  /* Raios semânticos: o componente diz O QUE é, a marca diz QUANTO arredonda */
+  --radius-badge: 0.25rem;
+  --radius-input: 0.375rem;
+  --radius-menu-item: 0.375rem;
+  --radius-card: 0.5rem;
+  --radius-menu: 0.5rem;
+  --radius-dialog: 0.75rem;
+  --radius-button: 0.375rem;
+  --radius-button-round: 9999px;
+
+  /* Elevação */
+  --shadow-low: 0 1px 3px rgb(0 0 0 / 0.08);
+  --shadow-medium: 0 2px 8px rgb(0 0 0 / 0.12);
+  --shadow-high: 0 4px 16px rgb(0 0 0 / 0.16);
+  --shadow-highest: 0 8px 24px rgb(0 0 0 / 0.2);
+}
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+}

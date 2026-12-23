@@ -1,0 +1,15 @@
+node_modules
+dist
+storybook-static
+.turbo
+*.local
+.env
+.env.*
+!.env.example
+coverage
+*.log
+
+# Arquivos temporários do Claude
+.tmp-claude/
+.tanstack/
+dados/

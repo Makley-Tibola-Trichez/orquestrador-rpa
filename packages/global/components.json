@@ -1,0 +1,24 @@
+{
+  "$schema": "https://ui.shadcn.com/schema.json",
+  "style": "base-nova",
+  "rsc": false,
+  "tsx": true,
+  "tailwind": {
+    "config": "",
+    "css": "src/agenda/agenda.css",
+    "baseColor": "neutral",
+    "cssVariables": true,
+    "prefix": ""
+  },
+  "iconLibrary": "lucide",
+  "aliases": {
+    "components": "@/agenda",
+    "utils": "@/agenda/lib/utils",
+    "ui": "@/agenda/ui",
+    "lib": "@/agenda/lib",
+    "hooks": "@/agenda/hooks"
+  },
+  "registries": {
+    "@calendarcn": "https://calendarcn.xyz/r/{name}.json"
+  }
+}

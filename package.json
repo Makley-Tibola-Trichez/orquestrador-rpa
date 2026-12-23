@@ -1,0 +1,30 @@
+{
+  "name": "orquestrador-rpa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "turbo run dev --filter=!@repo/worker",
+    "dev:worker": "pnpm --filter @repo/worker dev",
+    "exemplo": "node scripts/exemplo.mjs",
+    "db:up": "docker compose up -d --build --wait",
+    "db:down": "docker compose down",
+    "db:generate": "pnpm --filter @repo/api db:generate && pnpm --filter @repo/auth db:generate",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "turbo run build --filter=@repo/auth --filter=@repo/api --filter=@repo/worker && node scripts/e2e.mjs",
+    "lint": "oxlint --fix",
+    "format": "oxfmt",
+    "check": "pnpm lint && pnpm format && pnpm typecheck && pnpm test"
+  },
+  "devDependencies": {
+    "oxfmt": "^0.78.0",
+    "oxlint": "^1.93.0",
+    "turbo": "^2.11.10",
+    "typescript": "catalog:"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@10.27.0"
+}

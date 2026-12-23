@@ -1,0 +1,15 @@
+@import 'tailwindcss';
+/* Marca do app: trocar esta linha troca o design inteiro */
+@import '@repo/tokens/lilas.css';
+
+/* Sem @source, as classes usadas nos pacotes não são geradas */
+@source '../../../packages/shared/src';
+@source '../../../packages/global/src';
+
+/* Corpo do protótipo (base.css do canvas de design): 14px com altura de linha 1.4 */
+@layer base {
+  body {
+    font-size: var(--text-sm);
+    line-height: 1.4;
+  }
+}

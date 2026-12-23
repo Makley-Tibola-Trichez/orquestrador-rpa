@@ -1,0 +1,91 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "react-perf", "import", "jsx-a11y", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn"
+  },
+  "env": {
+    "browser": true,
+    "es2024": true
+  },
+  "ignorePatterns": ["**/dist/**", "**/storybook-static/**", "**/routeTree.gen.ts"],
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "typescript/consistent-type-imports": "error",
+    "import/no-default-export": "error",
+    "import/no-cycle": "error",
+    "react/react-in-jsx-scope": "off",
+    "react/jsx-key": "error",
+    "react-hooks/rules-of-hooks": "error",
+    "react-hooks/exhaustive-deps": "warn",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "moment",
+            "message": "Use dayjs (frontend-stack)."
+          },
+          {
+            "name": "react-router",
+            "message": "Use TanStack Router (frontend-stack)."
+          },
+          {
+            "name": "react-router-dom",
+            "message": "Use TanStack Router (frontend-stack)."
+          },
+          {
+            "name": "axios",
+            "message": "Use o api de src/lib/api."
+          }
+        ],
+        "patterns": [
+          {
+            "group": ["@radix-ui/*"],
+            "message": "Use Base UI (@base-ui/react)."
+          },
+          {
+            "group": ["styled-components", "@emotion/*"],
+            "message": "Estilo só com Tailwind + CVA."
+          }
+        ]
+      }
+    ],
+    "import/no-unassigned-import": [
+      "warn",
+      {
+        "allow": ["**/*.css", "dayjs/locale/*", "reflect-metadata"]
+      }
+    ],
+    "react/no-unstable-nested-components": [
+      "warn",
+      {
+        "allowAsProps": true,
+        "propNamePattern": "{celula,dialogo,acao}"
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["packages/shared/src/ui/**/*.tsx"],
+      "rules": {
+        "jsx-a11y/anchor-has-content": "off"
+      }
+    },
+    {
+      "files": ["apps/api/**", "apps/auth/**", "apps/worker/**", "packages/servidor/**"],
+      "rules": {
+        "typescript/no-extraneous-class": "off",
+        "eslint/no-await-in-loop": "off",
+        "eslint/no-underscore-dangle": "off"
+      }
+    },
+    {
+      "files": ["**/*.config.ts"],
+      "rules": {
+        "import/no-default-export": "off"
+      }
+    }
+  ]
+}
