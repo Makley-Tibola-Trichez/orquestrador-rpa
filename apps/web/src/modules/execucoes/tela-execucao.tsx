@@ -56,8 +56,18 @@ export const TelaExecucao = ({ id }: { id: string }) => {
             >
               Ver automação
             </Link>
+            {e.itemId ? (
+              <Link
+                to="/filas/$id"
+                params={{ id: e.automacaoId }}
+                search={{ item: e.itemId }}
+                className={buttonVariants({ variant: 'outline' })}
+              >
+                Ver item
+              </Link>
+            ) : null}
             {futura ? <AcaoPular execucao={e} /> : null}
-            {final && !futura ? (
+            {final && !futura && !e.itemId ? (
               <Button loading={reexecutar.isPending} onClick={() => reexecutar.mutate(undefined)}>
                 Executar de novo
               </Button>

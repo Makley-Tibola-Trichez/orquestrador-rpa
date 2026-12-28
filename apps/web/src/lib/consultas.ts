@@ -7,6 +7,10 @@ import type {
   Evento,
   Execucao,
   ExecucaoDetalhe,
+  Fila,
+  Integracao,
+  ItemDetalhe,
+  ItemFila,
   LinhaLog,
   Pagina,
   Painel,
@@ -16,6 +20,7 @@ import type {
   Segredo,
   Sessao,
   Usuario,
+  VariaveisDaVm,
   Variavel,
   WorkerResumo,
 } from '@repo/models'
@@ -44,10 +49,34 @@ export const consultas = {
   segredos: lista<Segredo>('segredos'),
   usuarios: lista<Usuario>('usuarios'),
   alertas: lista<Alerta>('alertas'),
+  integracoes: lista<Integracao>('integracoes'),
+  filas: { ...lista<Fila>('filas'), ...AO_VIVO },
   pools: { ...lista<Pool>('pools'), ...AO_VIVO },
   workers: { ...lista<WorkerResumo>('workers'), ...AO_VIVO },
   automacoes: { ...lista<AutomacaoResumo>('automacoes'), ...AO_VIVO },
   agendamentos: { ...lista<Agendamento>('agendamentos'), ...AO_VIVO },
+  fila: (id: string) =>
+    queryOptions({ queryKey: ['filas', id], queryFn: () => api.get<Fila>(`filas/${id}`), ...AO_VIVO }),
+  itens: (filaId: string, filtro: Record<string, string | number | undefined>) =>
+    queryOptions({
+      queryKey: ['filas', filaId, 'itens', filtro],
+      queryFn: () => api.get<Pagina<ItemFila>>(`filas/${filaId}/itens?${montarBusca(filtro)}`),
+      placeholderData: keepPreviousData,
+      ...AO_VIVO,
+    }),
+  item: (filaId: string, id: string) =>
+    queryOptions({
+      queryKey: ['filas', filaId, 'itens', id],
+      queryFn: () => api.get<ItemDetalhe>(`filas/${filaId}/itens/${id}`),
+      ...AO_VIVO,
+    }),
+  variaveisDaVm: (id: string) =>
+    queryOptions({
+      queryKey: ['workers', id, 'variaveis'],
+      queryFn: () => api.get<VariaveisDaVm>(`workers/${id}/variaveis`),
+      // O formulário parte destes valores: precisam ser os de agora
+      gcTime: 0,
+    }),
   automacao: (id: string) =>
     queryOptions({
       queryKey: ['automacoes', id],

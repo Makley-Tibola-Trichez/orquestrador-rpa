@@ -15,6 +15,7 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAgendamentosRouteImport } from './routes/_app/agendamentos'
 import { Route as AppAlertasRouteImport } from './routes/_app/alertas'
 import { Route as AppCalendariosRouteImport } from './routes/_app/calendarios'
+import { Route as AppIntegracoesRouteImport } from './routes/_app/integracoes'
 import { Route as AppMaquinasRouteImport } from './routes/_app/maquinas'
 import { Route as AppProcessosRouteImport } from './routes/_app/processos'
 import { Route as AppUsuariosRouteImport } from './routes/_app/usuarios'
@@ -23,6 +24,8 @@ import { Route as AppAutomacoesIndexRouteImport } from './routes/_app/automacoes
 import { Route as AppAutomacoesIdRouteImport } from './routes/_app/automacoes/$id'
 import { Route as AppExecucoesIndexRouteImport } from './routes/_app/execucoes/index'
 import { Route as AppExecucoesIdRouteImport } from './routes/_app/execucoes/$id'
+import { Route as AppFilasIndexRouteImport } from './routes/_app/filas/index'
+import { Route as AppFilasIdRouteImport } from './routes/_app/filas/$id'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -51,6 +54,11 @@ const AppAlertasRoute = AppAlertasRouteImport.update({
 const AppCalendariosRoute = AppCalendariosRouteImport.update({
   id: '/calendarios',
   path: '/calendarios',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppIntegracoesRoute = AppIntegracoesRouteImport.update({
+  id: '/integracoes',
+  path: '/integracoes',
   getParentRoute: () => AppRoute,
 } as any)
 const AppMaquinasRoute = AppMaquinasRouteImport.update({
@@ -93,6 +101,16 @@ const AppExecucoesIdRoute = AppExecucoesIdRouteImport.update({
   path: '/execucoes/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppFilasIndexRoute = AppFilasIndexRouteImport.update({
+  id: '/filas/',
+  path: '/filas/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFilasIdRoute = AppFilasIdRouteImport.update({
+  id: '/filas/$id',
+  path: '/filas/$id',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -100,20 +118,24 @@ export interface FileRoutesByFullPath {
   '/agendamentos': typeof AppAgendamentosRoute
   '/alertas': typeof AppAlertasRoute
   '/calendarios': typeof AppCalendariosRoute
+  '/integracoes': typeof AppIntegracoesRoute
   '/maquinas': typeof AppMaquinasRoute
   '/processos': typeof AppProcessosRoute
   '/usuarios': typeof AppUsuariosRoute
   '/variaveis': typeof AppVariaveisRoute
   '/automacoes/$id': typeof AppAutomacoesIdRoute
   '/execucoes/$id': typeof AppExecucoesIdRoute
+  '/filas/$id': typeof AppFilasIdRoute
   '/automacoes/': typeof AppAutomacoesIndexRoute
   '/execucoes/': typeof AppExecucoesIndexRoute
+  '/filas/': typeof AppFilasIndexRoute
 }
 export interface FileRoutesByTo {
   '/entrar': typeof EntrarRoute
   '/agendamentos': typeof AppAgendamentosRoute
   '/alertas': typeof AppAlertasRoute
   '/calendarios': typeof AppCalendariosRoute
+  '/integracoes': typeof AppIntegracoesRoute
   '/maquinas': typeof AppMaquinasRoute
   '/processos': typeof AppProcessosRoute
   '/usuarios': typeof AppUsuariosRoute
@@ -121,8 +143,10 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/automacoes/$id': typeof AppAutomacoesIdRoute
   '/execucoes/$id': typeof AppExecucoesIdRoute
+  '/filas/$id': typeof AppFilasIdRoute
   '/automacoes': typeof AppAutomacoesIndexRoute
   '/execucoes': typeof AppExecucoesIndexRoute
+  '/filas': typeof AppFilasIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -131,6 +155,7 @@ export interface FileRoutesById {
   '/_app/agendamentos': typeof AppAgendamentosRoute
   '/_app/alertas': typeof AppAlertasRoute
   '/_app/calendarios': typeof AppCalendariosRoute
+  '/_app/integracoes': typeof AppIntegracoesRoute
   '/_app/maquinas': typeof AppMaquinasRoute
   '/_app/processos': typeof AppProcessosRoute
   '/_app/usuarios': typeof AppUsuariosRoute
@@ -138,8 +163,10 @@ export interface FileRoutesById {
   '/_app/': typeof AppIndexRoute
   '/_app/automacoes/$id': typeof AppAutomacoesIdRoute
   '/_app/execucoes/$id': typeof AppExecucoesIdRoute
+  '/_app/filas/$id': typeof AppFilasIdRoute
   '/_app/automacoes/': typeof AppAutomacoesIndexRoute
   '/_app/execucoes/': typeof AppExecucoesIndexRoute
+  '/_app/filas/': typeof AppFilasIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -149,20 +176,24 @@ export interface FileRouteTypes {
     | '/agendamentos'
     | '/alertas'
     | '/calendarios'
+    | '/integracoes'
     | '/maquinas'
     | '/processos'
     | '/usuarios'
     | '/variaveis'
     | '/automacoes/$id'
     | '/execucoes/$id'
+    | '/filas/$id'
     | '/automacoes/'
     | '/execucoes/'
+    | '/filas/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/entrar'
     | '/agendamentos'
     | '/alertas'
     | '/calendarios'
+    | '/integracoes'
     | '/maquinas'
     | '/processos'
     | '/usuarios'
@@ -170,8 +201,10 @@ export interface FileRouteTypes {
     | '/'
     | '/automacoes/$id'
     | '/execucoes/$id'
+    | '/filas/$id'
     | '/automacoes'
     | '/execucoes'
+    | '/filas'
   id:
     | '__root__'
     | '/_app'
@@ -179,6 +212,7 @@ export interface FileRouteTypes {
     | '/_app/agendamentos'
     | '/_app/alertas'
     | '/_app/calendarios'
+    | '/_app/integracoes'
     | '/_app/maquinas'
     | '/_app/processos'
     | '/_app/usuarios'
@@ -186,8 +220,10 @@ export interface FileRouteTypes {
     | '/_app/'
     | '/_app/automacoes/$id'
     | '/_app/execucoes/$id'
+    | '/_app/filas/$id'
     | '/_app/automacoes/'
     | '/_app/execucoes/'
+    | '/_app/filas/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -237,6 +273,13 @@ declare module '@tanstack/react-router' {
       path: '/calendarios'
       fullPath: '/calendarios'
       preLoaderRoute: typeof AppCalendariosRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/integracoes': {
+      id: '/_app/integracoes'
+      path: '/integracoes'
+      fullPath: '/integracoes'
+      preLoaderRoute: typeof AppIntegracoesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/maquinas': {
@@ -295,6 +338,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppExecucoesIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/filas/': {
+      id: '/_app/filas/'
+      path: '/filas'
+      fullPath: '/filas/'
+      preLoaderRoute: typeof AppFilasIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/filas/$id': {
+      id: '/_app/filas/$id'
+      path: '/filas/$id'
+      fullPath: '/filas/$id'
+      preLoaderRoute: typeof AppFilasIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -302,6 +359,7 @@ interface AppRouteChildren {
   AppAgendamentosRoute: typeof AppAgendamentosRoute
   AppAlertasRoute: typeof AppAlertasRoute
   AppCalendariosRoute: typeof AppCalendariosRoute
+  AppIntegracoesRoute: typeof AppIntegracoesRoute
   AppMaquinasRoute: typeof AppMaquinasRoute
   AppProcessosRoute: typeof AppProcessosRoute
   AppUsuariosRoute: typeof AppUsuariosRoute
@@ -309,14 +367,17 @@ interface AppRouteChildren {
   AppIndexRoute: typeof AppIndexRoute
   AppAutomacoesIdRoute: typeof AppAutomacoesIdRoute
   AppExecucoesIdRoute: typeof AppExecucoesIdRoute
+  AppFilasIdRoute: typeof AppFilasIdRoute
   AppAutomacoesIndexRoute: typeof AppAutomacoesIndexRoute
   AppExecucoesIndexRoute: typeof AppExecucoesIndexRoute
+  AppFilasIndexRoute: typeof AppFilasIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppAgendamentosRoute: AppAgendamentosRoute,
   AppAlertasRoute: AppAlertasRoute,
   AppCalendariosRoute: AppCalendariosRoute,
+  AppIntegracoesRoute: AppIntegracoesRoute,
   AppMaquinasRoute: AppMaquinasRoute,
   AppProcessosRoute: AppProcessosRoute,
   AppUsuariosRoute: AppUsuariosRoute,
@@ -324,8 +385,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppIndexRoute: AppIndexRoute,
   AppAutomacoesIdRoute: AppAutomacoesIdRoute,
   AppExecucoesIdRoute: AppExecucoesIdRoute,
+  AppFilasIdRoute: AppFilasIdRoute,
   AppAutomacoesIndexRoute: AppAutomacoesIndexRoute,
   AppExecucoesIndexRoute: AppExecucoesIndexRoute,
+  AppFilasIndexRoute: AppFilasIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

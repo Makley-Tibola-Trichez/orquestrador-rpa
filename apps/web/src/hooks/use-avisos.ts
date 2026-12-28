@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 
 const AFETADOS: Record<AvisoPainel['recurso'], string[]> = {
   execucoes: ['execucoes', 'automacoes', 'agendamentos', 'pools', 'workers', 'painel'],
+  filas: ['filas', 'execucoes'],
   workers: ['workers', 'pools', 'automacoes', 'painel'],
   eventos: ['eventos', 'painel'],
   logs: [],

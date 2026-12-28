@@ -7,7 +7,7 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { type Coluna, Tabela } from '~/components/tabela'
 import { consultas } from '~/lib/consultas'
-import { dataHora } from '~/lib/formato'
+import { dataHora, TIPOS } from '~/lib/formato'
 import { DialogAutomacao } from './dialog-automacao'
 
 export const Situacao = ({ a }: { a: AutomacaoResumo }) => {
@@ -36,6 +36,7 @@ const COLUNAS: Array<Coluna<AutomacaoResumo>> = [
     ),
   },
   { titulo: 'Situação', celula: (a) => <Situacao a={a} /> },
+  { titulo: 'Tipo', celula: (a) => TIPOS[a.tipo] },
   { titulo: 'Área', celula: (a) => a.area },
   { titulo: 'Processo', celula: (a) => a.processo },
   { titulo: 'Próxima execução', celula: (a) => dataHora(a.proximaEm) },
@@ -47,7 +48,7 @@ export const TelaAutomacoes = () => {
   const [busca, setBusca] = useState('')
   const termo = busca.trim().toLowerCase()
   const itens = consulta.data?.filter((a) =>
-    `${a.nome} ${a.area} ${a.processo}`.toLowerCase().includes(termo),
+    `${a.nome} ${a.area} ${a.processo} ${TIPOS[a.tipo]}`.toLowerCase().includes(termo),
   )
 
   return (
@@ -63,7 +64,7 @@ export const TelaAutomacoes = () => {
       <div className="max-w-sm">
         <SearchInput
           aria-label="Buscar automação"
-          placeholder="Buscar por nome, área ou processo"
+          placeholder="Buscar por nome, tipo, área ou processo"
           value={busca}
           onChange={(evento) => setBusca(evento.target.value)}
         />
