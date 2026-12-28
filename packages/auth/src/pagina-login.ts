@@ -22,7 +22,7 @@ button:hover{background:#4a31a8}
 <body><main>
 <h1>Orquestrador de RPAs</h1><p>Entre com o seu usuário.</p>
 ${erro ? `<div class="erro" role="alert">${escapar(erro)}</div>` : ''}
-<form method="post" action="/authorize">
+<form method="post" action="authorize">
 ${Object.entries(campos)
   .map(([nome, valor]) => `<input type="hidden" name="${escapar(nome)}" value="${escapar(valor)}">`)
   .join('')}

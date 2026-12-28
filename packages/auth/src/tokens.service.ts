@@ -3,7 +3,7 @@ import { cifrar, decifrar } from '@repo/servidor'
 import { createLocalJWKSet, exportJWK, generateKeyPair, importJWK, jwtVerify, SignJWT, type JWK } from 'jose'
 import { db } from './banco'
 import { chaves } from './db'
-import { env } from './env'
+import { EMISSOR, env } from './env'
 
 export const AUDIENCIA = 'orquestrador'
 export const VALIDADE_S = 600
@@ -40,7 +40,7 @@ export class TokensService {
     if (!this.privada) throw new Error('Chave de assinatura não carregada')
     return new SignJWT({ ...extras, client_id: clienteId, scope: escopos.join(' ') })
       .setProtectedHeader({ alg: 'ES256', kid: this.kid })
-      .setIssuer(env.AUTH_URL)
+      .setIssuer(EMISSOR)
       .setAudience(AUDIENCIA)
       .setSubject(sub)
       .setIssuedAt()
@@ -51,7 +51,7 @@ export class TokensService {
   async temEscopo(token: string, escopo: string) {
     try {
       const { payload } = await jwtVerify(token, createLocalJWKSet(this.jwks()), {
-        issuer: env.AUTH_URL,
+        issuer: EMISSOR,
         audience: AUDIENCIA,
       })
       return String(payload.scope).split(' ').includes(escopo)

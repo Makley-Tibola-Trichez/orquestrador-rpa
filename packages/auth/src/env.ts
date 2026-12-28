@@ -5,7 +5,6 @@ export const env = carregarEnv(
   z.object({
     AUTH_DATABASE_URL: z.string(),
     AUTH_PORT: z.coerce.number().default(3020),
-    AUTH_URL: z.url(),
     WEB_URL: z.url(),
     AUTH_CLIENT_ID: z.string().min(1),
     AUTH_CLIENT_SECRET: z.string().min(16),
@@ -15,3 +14,6 @@ export const env = carregarEnv(
     USUARIO_INICIAL_SENHA: z.string().min(8),
   }),
 )
+
+/** Endereço público, atrás do gateway da API. Também identifica quem emitiu cada token. */
+export const EMISSOR = `${env.WEB_URL}/auth`

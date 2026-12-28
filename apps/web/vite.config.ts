@@ -15,10 +15,11 @@ export default defineConfig({
     tailwindcss(),
   ],
   server: {
-    // Tela e API na mesma origem, como em produção: o cookie da sessão funciona sem CORS
+    // Tela, login e API na mesma origem, como em produção: o cookie da sessão funciona sem CORS
     proxy: {
-      '/api': 'http://localhost:3010',
-      '/ws': { target: 'ws://localhost:3010', ws: true },
+      '/api': 'http://localhost:8080',
+      '/auth': 'http://localhost:8080',
+      '/ws': { target: 'ws://localhost:8080', ws: true },
     },
   },
   resolve: {

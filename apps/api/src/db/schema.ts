@@ -229,20 +229,6 @@ export const tentativas = pgTable(
   ],
 )
 
-export const logs = pgTable(
-  'logs',
-  {
-    tentativaId: uuid()
-      .notNull()
-      .references(() => tentativas.id, { onDelete: 'cascade' }),
-    sequencia: integer().notNull(),
-    em: instante().notNull(),
-    nivel: text().$type<'info' | 'erro' | 'sistema'>().notNull(),
-    texto: text().notNull(),
-  },
-  (t) => [primaryKey({ columns: [t.tentativaId, t.sequencia] }), index().on(t.em)],
-)
-
 export const transicoes = pgTable(
   'transicoes',
   {

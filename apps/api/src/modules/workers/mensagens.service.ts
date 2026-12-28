@@ -76,12 +76,12 @@ export class MensagensService {
     if (tentativa) {
       await this.logs.inserir(
         linhas.map((l) => ({
+          execucaoId: tentativa.execucaoId,
           tentativaId,
           sequencia: l.s,
           em: new Date(l.em),
           nivel: l.n,
-          // O Postgres não aceita o caractere nulo em texto
-          texto: l.t.replaceAll('\0', ''),
+          texto: l.t,
         })),
       )
       await this.aplicarSinais(tentativa, linhas)

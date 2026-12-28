@@ -3,6 +3,7 @@ import { sha256, tokenAleatorio } from '@repo/servidor'
 import { z } from 'zod'
 import { env } from '../../env'
 import { AuthClienteService } from '../autenticacao/auth-cliente.service'
+import { AUTH_PUBLICO } from '../autenticacao/enderecos'
 import { AvisosService } from '../avisos/avisos.service'
 import { COOKIE_SESSAO, lerCookie } from './sessao.cookies'
 import { SessaoRepository } from './sessao.repository'
@@ -14,7 +15,7 @@ const pessoaSchema = z.object({ sub: z.uuid(), nome: z.string(), email: z.string
 /**
  * Login pelo serviço de autenticação (OAuth2, Authorization Code com PKCE).
  *
- *   1. `prepararLogin`: a pessoa é enviada à tela de login do `apps/auth`;
+ *   1. `prepararLogin`: a pessoa é enviada à tela de login, em `/auth`;
  *   2. ela volta com um código, que `concluirLogin` troca pela identidade;
  *   3. a API cria a própria sessão. O navegador guarda só um cookie, e o banco só o hash dele.
  */
@@ -28,7 +29,7 @@ export class SessaoService {
 
   prepararLogin(destino: string) {
     const login = { state: tokenAleatorio(), verifier: tokenAleatorio(), destino }
-    const url = new URL('/authorize', env.AUTH_URL)
+    const url = new URL(`${AUTH_PUBLICO}/authorize`)
     url.search = new URLSearchParams({
       response_type: 'code',
       client_id: env.AUTH_CLIENT_ID,

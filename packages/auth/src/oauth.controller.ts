@@ -5,7 +5,7 @@ import type { Request, Response } from 'express'
 import { z } from 'zod'
 import { db } from './banco'
 import { clientes, codigos, usuarios } from './db'
-import { env } from './env'
+import { EMISSOR } from './env'
 import { paginaLogin } from './pagina-login'
 import { TokensService, VALIDADE_S } from './tokens.service'
 
@@ -42,10 +42,10 @@ export class OAuthController {
   @Get('.well-known/oauth-authorization-server')
   metadados() {
     return {
-      issuer: env.AUTH_URL,
-      authorization_endpoint: `${env.AUTH_URL}/authorize`,
-      token_endpoint: `${env.AUTH_URL}/token`,
-      jwks_uri: `${env.AUTH_URL}/jwks`,
+      issuer: EMISSOR,
+      authorization_endpoint: `${EMISSOR}/authorize`,
+      token_endpoint: `${EMISSOR}/token`,
+      jwks_uri: `${EMISSOR}/jwks`,
       response_types_supported: ['code'],
       grant_types_supported: ['authorization_code', 'client_credentials'],
       code_challenge_methods_supported: ['S256'],

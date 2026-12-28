@@ -18,8 +18,8 @@ import { DespachoService } from '../execucoes/despacho.service'
 import { WorkersRepository } from './workers.repository'
 
 type Credencial = Pick<CredencialWorker, 'clientId' | 'clientSecret'>
-// Em produção, tela, API e WebSocket ficam no mesmo endereço
-const ENDERECOS = { orquestradorUrl: env.WEB_URL, authUrl: env.AUTH_URL }
+// Em produção, tela, API, login e WebSocket ficam no mesmo endereço
+const ENDERECO = { orquestradorUrl: env.WEB_URL }
 
 /** Cadastro das VMs, suas credenciais e presença. A conversa com elas fica em `workers.gateway`. */
 @Injectable()
@@ -54,7 +54,7 @@ export class WorkersService {
       const vm = await this.repositorio.inserir({ ...dados, clientId: credencial.clientId })
       if (!vm) throw naoEncontrado('VM')
       await this.auditoria.registrar(autor, 'vm.criar', dados.nome)
-      return { id: vm.id, ...credencial, ...ENDERECOS }
+      return { id: vm.id, ...credencial, ...ENDERECO }
     } catch (erro) {
       await this.auth.admin('DELETE', `clientes/${credencial.clientId}`)
       throw erro
@@ -75,7 +75,7 @@ export class WorkersService {
     const credencial = await this.auth.admin<Credencial>('POST', `clientes/${vm.clientId}/segredo`)
     this.conexoes.derrubar(id)
     await this.auditoria.registrar(autor, 'vm.trocar_segredo', vm.nome)
-    return { id, ...credencial, ...ENDERECOS }
+    return { id, ...credencial, ...ENDERECO }
   }
 
   async remover(id: string, autor: string) {

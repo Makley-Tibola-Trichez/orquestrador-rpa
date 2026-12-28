@@ -50,7 +50,6 @@ type Aberto =
 const arquivoEnv = (c: CredencialWorker) =>
   [
     `ORQUESTRADOR_URL=${c.orquestradorUrl}`,
-    `AUTH_URL=${c.authUrl}`,
     `WORKER_CLIENT_ID=${c.clientId}`,
     `WORKER_CLIENT_SECRET=${c.clientSecret}`,
   ].join('\n')

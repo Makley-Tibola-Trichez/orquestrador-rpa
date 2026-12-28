@@ -4,19 +4,21 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 process.loadEnvFile('.env')
-const { AUTH_URL, API_PORT, USUARIO_INICIAL_EMAIL, USUARIO_INICIAL_SENHA } = process.env
+const { API_PORT, USUARIO_INICIAL_EMAIL, USUARIO_INICIAL_SENHA } = process.env
 const API = `http://localhost:${API_PORT}`
 const ENV_WORKER = 'apps/worker/.env'
 
 const manual = { redirect: 'manual' }
 const inicio = await fetch(`${API}/api/sessao/entrar`, manual)
 const login = inicio.headers.getSetCookie()[0].split(';')[0]
-const pagina = await (await fetch(inicio.headers.get('location'))).text()
+// O endereço de login é o da tela; aqui vai direto à API, que tem o mesmo gateway
+const busca = new URL(inicio.headers.get('location')).search
+const pagina = await (await fetch(`${API}/auth/authorize${busca}`)).text()
 const campos = [...pagina.matchAll(/type="hidden" name="([^"]+)" value="([^"]*)"/g)].map((m) => [m[1], m[2]])
-const entrada = await fetch(`${AUTH_URL}/authorize`, {
+const entrada = await fetch(`${API}/auth/authorize`, {
   ...manual,
   method: 'POST',
-  headers: { origin: AUTH_URL },
+  headers: { origin: API },
   body: new URLSearchParams([...campos, ['email', USUARIO_INICIAL_EMAIL], ['senha', USUARIO_INICIAL_SENHA]]),
 })
 if (entrada.status !== 303) throw new Error('O usuário inicial do .env não conseguiu entrar.')
@@ -55,7 +57,6 @@ const vm = await chamar('POST', 'workers', { nome: 'Meu computador', poolId: poo
 writeFileSync(
   ENV_WORKER,
   `ORQUESTRADOR_URL=${API}
-AUTH_URL=${vm.authUrl}
 WORKER_CLIENT_ID=${vm.clientId}
 WORKER_CLIENT_SECRET=${vm.clientSecret}
 `,

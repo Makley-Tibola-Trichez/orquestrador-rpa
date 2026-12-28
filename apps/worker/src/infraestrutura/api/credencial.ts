@@ -5,9 +5,9 @@ const tokenSchema = z.object({ access_token: z.string() })
 
 /** Troca a credencial da VM por um token de curta duração (OAuth2, Client Credentials). */
 export const obterToken = async (configuracao: Configuracao) => {
-  const { WORKER_CLIENT_ID: id, WORKER_CLIENT_SECRET: segredo, AUTH_URL } = configuracao
+  const { WORKER_CLIENT_ID: id, WORKER_CLIENT_SECRET: segredo, ORQUESTRADOR_URL } = configuracao
   const credencial = Buffer.from(`${encodeURIComponent(id)}:${encodeURIComponent(segredo)}`)
-  const resposta = await fetch(new URL('/token', AUTH_URL), {
+  const resposta = await fetch(new URL('/auth/token', ORQUESTRADOR_URL), {
     method: 'POST',
     headers: {
       authorization: `Basic ${credencial.toString('base64')}`,

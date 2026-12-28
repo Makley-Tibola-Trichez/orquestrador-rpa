@@ -4,6 +4,7 @@ import { ErroApi } from '@repo/servidor'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 import { z } from 'zod'
 import { env } from '../../env'
+import { AUTH_INTERNO, AUTH_PUBLICO } from './enderecos'
 
 const tokenSchema = z.object({ access_token: z.string(), expires_in: z.number() })
 const basico = `Basic ${Buffer.from(`${encodeURIComponent(env.AUTH_CLIENT_ID)}:${encodeURIComponent(env.AUTH_CLIENT_SECRET)}`).toString('base64')}`
@@ -12,11 +13,11 @@ const basico = `Basic ${Buffer.from(`${encodeURIComponent(env.AUTH_CLIENT_ID)}:$
 @Injectable()
 export class AuthClienteService {
   private readonly log = new Logger('AuthCliente')
-  private readonly jwks = createRemoteJWKSet(new URL('/jwks', env.AUTH_URL))
+  private readonly jwks = createRemoteJWKSet(new URL('/jwks', AUTH_INTERNO))
   private proprio?: { token: string; ate: number }
 
   async verificar(token: string) {
-    const { payload } = await jwtVerify(token, this.jwks, { issuer: env.AUTH_URL, audience: 'orquestrador' })
+    const { payload } = await jwtVerify(token, this.jwks, { issuer: AUTH_PUBLICO, audience: 'orquestrador' })
     return payload
   }
 
@@ -61,7 +62,7 @@ export class AuthClienteService {
 
   private async buscar(caminho: string, opcoes: RequestInit) {
     try {
-      return await fetch(new URL(caminho, env.AUTH_URL), { ...opcoes, signal: AbortSignal.timeout(10_000) })
+      return await fetch(new URL(caminho, AUTH_INTERNO), { ...opcoes, signal: AbortSignal.timeout(10_000) })
     } catch (erro) {
       this.log.error(erro)
       throw new ErroApi(503, 'autenticacao_fora', 'O serviço de autenticação está fora do ar.')

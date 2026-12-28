@@ -4,12 +4,10 @@ import { AvisosService } from '../avisos/avisos.service'
 import { EventosService } from '../eventos/eventos.service'
 import { CicloDeVidaService } from './ciclo-de-vida.service'
 import { ExecucoesRepository } from './execucoes.repository'
-import { LogsRepository } from './logs.repository'
 import { TentativasRepository } from './tentativas.repository'
 
 const SEM_CONTATO_MS = 30 * 60_000
 const FILA_MAXIMA_S = 12 * 60 * 60
-const DIAS_DE_LOGS = 30
 const DIAS_DE_EXECUCOES = 180
 
 /** O que acontece com execuções só pela passagem do tempo. Quem chama é o `RotinasService`. */
@@ -21,7 +19,6 @@ export class PrazosService {
     @Inject(BancoService) private readonly banco: BancoService,
     @Inject(ExecucoesRepository) private readonly execucoes: ExecucoesRepository,
     @Inject(TentativasRepository) private readonly tentativas: TentativasRepository,
-    @Inject(LogsRepository) private readonly logs: LogsRepository,
     @Inject(CicloDeVidaService) private readonly ciclo: CicloDeVidaService,
     @Inject(EventosService) private readonly eventos: EventosService,
     @Inject(AvisosService) private readonly avisos: AvisosService,
@@ -61,7 +58,6 @@ export class PrazosService {
   }
 
   async apagarAntigas() {
-    await this.logs.apagarAntigos(DIAS_DE_LOGS)
     await this.execucoes.apagarAntigas(DIAS_DE_EXECUCOES)
   }
 }

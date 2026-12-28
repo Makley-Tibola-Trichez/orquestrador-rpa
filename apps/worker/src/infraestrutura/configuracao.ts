@@ -11,7 +11,6 @@ if (existsSync('.env')) process.loadEnvFile('.env')
 const leitura = z
   .object({
     ORQUESTRADOR_URL: z.url(),
-    AUTH_URL: z.url(),
     WORKER_CLIENT_ID: z.string().min(1, 'Cadastre a VM na tela e copie o identificador'),
     WORKER_CLIENT_SECRET: z.string().min(1, 'Cadastre a VM na tela e copie o segredo'),
     WORKER_DADOS: z.string().default('./dados'),

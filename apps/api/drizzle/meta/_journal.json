@@ -29,6 +29,13 @@
       "when": 1798133734132,
       "tag": "0003_registro_antecipado",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798426729926,
+      "tag": "0004_logs_no_mongodb",
+      "breakpoints": true
     }
   ]
 }

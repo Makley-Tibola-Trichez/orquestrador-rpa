@@ -2,13 +2,42 @@
 
 Agenda, distribui e acompanha automações que rodam em VMs Windows. Não importa a linguagem da automação: o link do projeto e o comando são informados na tela, e a VM baixa e executa.
 
-| Pasta             | O que é                                                      | Porta |
-| ----------------- | ------------------------------------------------------------ | ----- |
-| `apps/web`        | Tela (Vite e TanStack Router)                                | 5180  |
-| `apps/api`        | Regras, fila, agenda e conexão com as VMs (NestJS)           | 3010  |
-| `apps/auth`       | Login e credenciais OAuth2 (NestJS), simples e só para teste | 3020  |
-| `apps/worker`     | Programa instalado em cada VM                                | -     |
-| `packages/models` | Contratos entre as partes (Zod)                              | -     |
+| Pasta             | O que é                                                        | Porta        |
+| ----------------- | -------------------------------------------------------------- | ------------ |
+| `apps/web`        | Tela (Vite e TanStack Router)                                  | 5180         |
+| `apps/api`        | Regras, fila, agenda, conexão com as VMs e gateway do login    | 8080         |
+| `packages/auth`   | Login e credenciais OAuth2, iniciado pela API                  | 3020 interna |
+| `apps/worker`     | Programa instalado em cada VM                                  | -            |
+| `packages/models` | Contratos entre as partes (Zod)                                | -            |
+| `testes`          | Testes de ponta a ponta e automações de exemplo com Playwright | -            |
+
+São dois bancos: o **Postgres** guarda cadastros, agenda e estado das execuções, e o **MongoDB** guarda só o log das execuções, que é volumoso e apagado sozinho após 30 dias.
+
+### Login atrás do gateway
+
+O serviço de autenticação roda no mesmo processo da API e só aceita conexões do próprio computador. De fora, o navegador e as VMs usam `/auth`, no endereço da API, que repassa apenas as rotas do OAuth2. Por isso há uma aplicação só para publicar no Kubernetes.
+
+Quando a forma de autenticação mudar, os pontos a trocar são `gateway.ts` e `auth-cliente.service.ts`, em `apps/api/src/modules/autenticacao`.
+
+### Tela em produção, com nginx
+
+A imagem compila a tela e a entrega com nginx, sem root, na porta 8080 do contêiner. O nginx também repassa `/api`, `/auth` e `/ws` para a API, então tudo fica no mesmo endereço.
+
+```powershell
+docker build -f apps/web/Dockerfile -t orquestrador-web .
+docker run --rm -p 5180:8080 -e API_URL=http://host.docker.internal:8080 orquestrador-web
+```
+
+`API_URL` é o endereço da API dentro da rede (padrão `http://api:8080`). Na API, `WEB_URL` precisa ser o endereço que as pessoas abrem no navegador.
+
+### Sondas do Kubernetes
+
+| Caminho                          | Sonda            | O que confere                                                      |
+| -------------------------------- | ---------------- | ------------------------------------------------------------------ |
+| `GET /api/internal/health`       | `livenessProbe`  | A API responde                                                     |
+| `GET /api/internal/health/ready` | `readinessProbe` | A API e o Postgres respondem. Informa também se o MongoDB responde |
+
+Se o MongoDB cair, as telas continuam funcionando e as automações em andamento não param. As VMs guardam o log e o resultado, e enviam quando ele voltar.
 
 ## Rodar no seu computador
 
@@ -21,7 +50,7 @@ pnpm db:up
 pnpm dev
 ```
 
-Abra http://localhost:5180. O usuário inicial está em `.env` (`USUARIO_INICIAL_EMAIL` e `USUARIO_INICIAL_SENHA`). As tabelas são criadas na primeira subida.
+Abra http://localhost:5180. A API fica em http://localhost:8080. O usuário inicial está em `.env` (`USUARIO_INICIAL_EMAIL` e `USUARIO_INICIAL_SENHA`). As tabelas são criadas na primeira subida.
 
 ### Ligar uma VM (ou o próprio computador)
 
@@ -95,6 +124,20 @@ Código de saída 0 é sucesso. O código 78 indica falha ao preparar o ambiente
 
 Cada execução roda num processo separado do worker. Reiniciar o worker ou o servidor não interrompe a automação, e os logs são enviados depois da reconexão. No fim, os processos que sobraram, como um navegador aberto, são encerrados.
 
+## Testes com Playwright
+
+`testes/automacoes` tem três automações reais, que também servem de modelo. Elas usam o Edge do Windows, então a VM não precisa baixar navegador.
+
+| Arquivo         | O que prova                                                                           |
+| --------------- | ------------------------------------------------------------------------------------- |
+| `busca.mjs`     | Pesquisa na Wikipédia. Com limite 3, das 6 pedidas rodam 3 juntas e o resto espera    |
+| `exclusiva.mjs` | Com limite 1, nunca há duas ao mesmo tempo. Ela mesma acusa erro se achar outra cópia |
+| `com-erro.mjs`  | Botão que não existe: falha, tenta de novo, registra o erro no log e envia o alerta   |
+
+`pnpm test:automacoes` sobe a API e quatro workers num ambiente próprio e confere tudo em cerca de dois minutos.
+
+Para cadastrar uma delas na tela, use a pasta `testes/automacoes`, a preparação `npm install --no-audit --no-fund` e o comando `node busca.mjs`. Com o parâmetro `{"mostrar": true}` e a opção de mostrar janela ligada, dá para ver o navegador.
+
 ## Onde mexer no código
 
 ### API: um módulo do Nest por assunto
@@ -117,6 +160,8 @@ Por onde começar a ler:
 | Execuções registradas com antecedência | `modules/agendamentos/projecao.service.ts`   |
 | Como a VM é escolhida                  | `modules/execucoes/despacho.service.ts`      |
 | Mudanças de estado e novas tentativas  | `modules/execucoes/ciclo-de-vida.service.ts` |
+| Gateway do login                       | `modules/autenticacao/gateway.ts`            |
+| Onde o log é gravado                   | `modules/execucoes/logs.repository.ts`       |
 | Mensagens que chegam das VMs           | `modules/workers/mensagens.service.ts`       |
 | Cálculo de datas e dias não úteis      | `dominio/agenda.ts`                          |
 | Transações                             | `db/banco.service.ts`                        |
@@ -149,6 +194,7 @@ São dois programas: `main.ts` fica ligado na VM, e `executor.ts` é aberto para
 | `pnpm typecheck`            | Confere os tipos                                      |
 | `pnpm test`                 | Testes das regras da API e do worker                  |
 | `pnpm test:e2e`             | Sobe tudo em bancos próprios e testa o ciclo completo |
+| `pnpm test:automacoes`      | Automações com Playwright: busca, concorrência e erro |
 | `pnpm db:generate`          | Gera a migração depois de mudar o schema              |
 
 ## Antes de usar em produção
@@ -157,3 +203,4 @@ São dois programas: `main.ts` fica ligado na VM, e `executor.ts` é aberto para
 - Publicar com HTTPS.
 - Substituir ou reforçar o serviço de login, que hoje não tem recuperação de senha nem segundo fator.
 - Fazer backup do Postgres e guardar a `CHAVE_CIFRA` separada dele.
+- Usar um MongoDB com usuário e senha. O do `compose.yaml` é aberto e só aceita conexões do próprio computador.

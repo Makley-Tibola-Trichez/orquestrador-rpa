@@ -24,9 +24,8 @@ export interface CredencialWorker {
   id: string
   clientId: string
   clientSecret: string
-  /** Endereços que vão no .env da VM, junto com a credencial. */
+  /** Endereço que vai no .env da VM, junto com a credencial. */
   orquestradorUrl: string
-  authUrl: string
 }
 
 export const RESULTADOS = ['concluida', 'falhou', 'tempo_esgotado', 'cancelada', 'interrompida'] as const
