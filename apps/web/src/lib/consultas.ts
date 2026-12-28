@@ -29,6 +29,11 @@ const LOTE_LOGS = 5000
 const lista = <T>(recurso: string) =>
   queryOptions({ queryKey: [recurso], queryFn: () => api.get<T[]>(recurso) })
 
+const montarBusca = (filtro: Record<string, string | number | undefined>) => {
+  const usados = Object.entries(filtro).filter(([, valor]) => valor !== undefined)
+  return new URLSearchParams(usados.map(([nome, valor]) => [nome, String(valor)])).toString()
+}
+
 export const consultas = {
   sessao: queryOptions({ queryKey: ['sessao'], queryFn: () => api.get<Sessao>('sessao'), staleTime: 60_000 }),
   painel: queryOptions({ queryKey: ['painel'], queryFn: () => api.get<Painel>('painel'), ...AO_VIVO }),
@@ -68,11 +73,7 @@ export const consultas = {
   execucoes: (filtro: Record<string, string | number | undefined>) =>
     queryOptions({
       queryKey: ['execucoes', filtro],
-      queryFn: () => {
-        const usados = Object.entries(filtro).filter(([, valor]) => valor !== undefined)
-        const busca = new URLSearchParams(usados.map(([nome, valor]) => [nome, String(valor)]))
-        return api.get<Pagina<Execucao>>(`execucoes?${busca}`)
-      },
+      queryFn: () => api.get<Pagina<Execucao>>(`execucoes?${montarBusca(filtro)}`),
       placeholderData: keepPreviousData,
       ...AO_VIVO,
     }),

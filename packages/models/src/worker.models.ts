@@ -1,33 +1,6 @@
 import { z } from 'zod'
 import { idSchema, nomeSchema, parametrosSchema } from './comum.models'
 
-/** Contrato do `rpa.json`, na raiz da pasta de cada automação. */
-export const manifestoSchema = z.object({
-  versaoManifesto: z.literal(1),
-  chave: z.string().min(1).max(80),
-  comando: z.object({
-    executavel: z.string().min(1).max(500),
-    argumentos: z.array(z.string().max(4000)).max(100).default([]),
-  }),
-  diretorio: z.string().max(500).default('.'),
-  ambiente: z.record(z.string(), z.string()).default({}),
-  /** A automação promete encerrar sozinha quando o arquivo RPA_CANCELAMENTO_ARQUIVO aparecer. */
-  cancelamentoCooperativo: z.boolean().default(false),
-  /** Mostra a janela do programa. Necessário só quando o próprio executável tem interface. */
-  mostrarJanela: z.boolean().default(false),
-  codigosSemRetentativa: z.array(z.number().int()).default([]),
-})
-export type Manifesto = z.infer<typeof manifestoSchema>
-
-export const instalacaoSchema = z.object({
-  chave: z.string(),
-  pasta: z.string(),
-  hash: z.string(),
-  manifesto: manifestoSchema.nullable(),
-  erro: z.string().nullable(),
-})
-export type Instalacao = z.infer<typeof instalacaoSchema>
-
 export const workerEntradaSchema = z.object({
   nome: nomeSchema,
   poolId: idSchema,
@@ -45,13 +18,14 @@ export interface WorkerResumo extends WorkerEntrada {
   versao: string | null
   ultimoSinalEm: string | null
   rodando: number
-  instalacoes: Instalacao[]
 }
 /** O segredo só aparece na criação e na troca. */
 export interface CredencialWorker {
   id: string
   clientId: string
   clientSecret: string
+  /** Endereço que vai no .env da VM, junto com a credencial. */
+  orquestradorUrl: string
 }
 
 export const RESULTADOS = ['concluida', 'falhou', 'tempo_esgotado', 'cancelada', 'interrompida'] as const
@@ -79,11 +53,9 @@ export const mensagemDoWorkerSchema = z.discriminatedUnion('tipo', [
     tipo: z.literal('ola'),
     versao: z.string(),
     maquina: z.string(),
-    instalacoes: z.array(instalacaoSchema),
     tentativas: z.array(idSchema),
   }),
   z.object({ tipo: z.literal('sinal') }),
-  z.object({ tipo: z.literal('instalacoes'), instalacoes: z.array(instalacaoSchema) }),
   z.object({ tipo: z.literal('aceitar'), tentativaId: idSchema }),
   z.object({
     tipo: z.literal('iniciada'),
@@ -96,11 +68,38 @@ export const mensagemDoWorkerSchema = z.discriminatedUnion('tipo', [
 ])
 export type MensagemDoWorker = z.infer<typeof mensagemDoWorkerSchema>
 
+/** De onde o worker pega o código antes de executar. */
+export const codigoSchema = z.discriminatedUnion('tipo', [
+  z.object({
+    tipo: z.literal('git'),
+    url: z.url(),
+    referencia: z.string(),
+    /** Token de leitura; nulo em repositório público. */
+    token: z.string().nullable(),
+  }),
+  z.object({ tipo: z.literal('pasta'), caminho: z.string() }),
+])
+export type Codigo = z.infer<typeof codigoSchema>
+
+/** Como preparar e iniciar o programa: tudo o que foi configurado na tela. */
+export const comandoSchema = z.object({
+  codigo: codigoSchema,
+  diretorio: z.string(),
+  preparacao: z.string(),
+  comando: z.string(),
+  cooperativo: z.boolean(),
+  mostrarJanela: z.boolean(),
+})
+export type Comando = z.infer<typeof comandoSchema>
+
+/** Tudo o que a VM precisa para rodar uma tentativa. Nada é configurado na própria VM. */
 export const ordemSchema = z.object({
   tentativaId: idSchema,
   execucaoId: idSchema,
+  automacaoId: idSchema,
+  automacao: z.string(),
   numero: z.number().int(),
-  chave: z.string(),
+  comando: comandoSchema,
   tempoLimiteS: z.number(),
   parametros: parametrosSchema,
   variaveis: z.record(z.string(), z.string()),
@@ -124,6 +123,15 @@ export interface AvisoPainel {
   recurso: 'execucoes' | 'workers' | 'eventos' | 'logs'
   id?: string
 }
+
+/**
+ * Linhas que começam com isto no log mudam a tela: `@rpa {"tipo":"fase","nome":"login"}`.
+ * A automação informa fase, progresso e itens; a versão do código é informada pelo próprio worker.
+ */
+export const PREFIXO_SINAL = '@rpa '
+
+/** Código de saída reservado: o ambiente não pôde ser preparado. */
+export const CODIGO_AMBIENTE = 78
 
 export const SINAL_MS = 10_000
 export const INSTAVEL_MS = 20_000

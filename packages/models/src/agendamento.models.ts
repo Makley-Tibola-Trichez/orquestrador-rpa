@@ -5,7 +5,7 @@ export const TIPOS_AGENDAMENTO = ['cron', 'intervalo', 'unica', 'manual'] as con
 export const tipoAgendamentoSchema = z.enum(TIPOS_AGENDAMENTO)
 export type TipoAgendamento = z.infer<typeof tipoAgendamentoSchema>
 
-export const sobreposicaoSchema = z.enum(['ignorar_nova', 'enfileirar', 'cancelar_anterior'])
+export const sobreposicaoSchema = z.enum(['ignorar_nova', 'enfileirar', 'cancelar_anterior', 'simultanea'])
 export const politicaPerdidasSchema = z.enum(['so_ultima', 'executar_todas', 'ignorar'])
 export const acaoDiaBloqueadoSchema = z.enum(['pular', 'adiar'])
 
@@ -63,7 +63,9 @@ export interface PreviaExecucao {
   dia: string
   situacao: 'executa' | 'pulada' | 'adiada'
   motivo?: string
-  /** Dia pulado à mão, que pode ser desfeito. */
+  /** Execução já registrada para este horário, que pode ser pulada sozinha. */
+  execucaoId?: string
+  /** Dia inteiro pulado à mão, que pode ser desfeito. */
   puladaManualmente: boolean
 }
 

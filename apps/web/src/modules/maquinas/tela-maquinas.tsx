@@ -46,6 +46,14 @@ type Aberto =
   | { tipo: 'pool' | 'excluir-pool'; pool?: Pool }
   | { tipo: 'vm' | 'excluir-vm' | 'segredo'; vm?: WorkerResumo }
 
+/** Única configuração feita na VM, uma vez. O resto chega com cada execução. */
+const arquivoEnv = (c: CredencialWorker) =>
+  [
+    `ORQUESTRADOR_URL=${c.orquestradorUrl}`,
+    `WORKER_CLIENT_ID=${c.clientId}`,
+    `WORKER_CLIENT_SECRET=${c.clientSecret}`,
+  ].join('\n')
+
 const DialogCredencial = ({ credencial, fechar }: { credencial: CredencialWorker; fechar: () => void }) => (
   <Dialog open onOpenChange={(aberto) => !aberto && fechar()}>
     <DialogContent className="max-w-170">
@@ -59,8 +67,8 @@ const DialogCredencial = ({ credencial, fechar }: { credencial: CredencialWorker
           </AlertDescription>
         </Alert>
         <Copiavel
-          titulo="Cole no arquivo .env do worker, na VM"
-          texto={`WORKER_CLIENT_ID=${credencial.clientId}\nWORKER_CLIENT_SECRET=${credencial.clientSecret}`}
+          titulo="Conteúdo completo do arquivo .env do worker, na VM"
+          texto={arquivoEnv(credencial)}
         />
         <Button className="self-end" onClick={fechar}>
           Já copiei
@@ -180,25 +188,6 @@ export const TelaMaquinas = () => {
           },
           { titulo: 'Último sinal', celula: (vm) => dataHora(vm.ultimoSinalEm) },
           { titulo: 'Rodando', celula: (vm) => vm.rodando },
-          {
-            titulo: 'Automações',
-            celula: (vm) => {
-              const invalidas = vm.instalacoes.filter((i) => !i.manifesto)
-              return (
-                <>
-                  {vm.instalacoes.length - invalidas.length} prontas
-                  {invalidas.length > 0 ? (
-                    <span
-                      className="block text-destructive"
-                      title={invalidas.map((i) => `${i.pasta}: ${i.erro}`).join('\n')}
-                    >
-                      {invalidas.length} com erro
-                    </span>
-                  ) : null}
-                </>
-              )
-            },
-          },
           {
             titulo: 'Ações',
             className: 'text-right',

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { avaliarDia, type Bloqueios, proximaOcorrencia, type Regra, separarPerdidas } from './agenda'
+import {
+  avaliarDia,
+  type Bloqueios,
+  projetar,
+  proximaOcorrencia,
+  type Regra,
+  separarPerdidas,
+} from './agenda'
 import { paraInstante, paraLocal } from './tempo'
 
 const SP = 'America/Sao_Paulo'
@@ -18,6 +25,27 @@ const bloqueios = (b: Partial<Bloqueios> = {}): Bloqueios => ({
   pularVespera: false,
   pulados: new Map(),
   ...b,
+})
+
+describe('projeção', () => {
+  const agora = new Date('2026-12-22T12:00:00Z')
+  const projetarRegra = (r: Partial<Regra>, b: Partial<Bloqueios> = {}) => {
+    const completa = regra(r)
+    return projetar(completa, proximaOcorrencia(completa, agora), bloqueios(b), agora)
+  }
+  it('registra 7 dias, sem os dias bloqueados', () => {
+    const dias = projetarRegra({ cron: '0 8 * * *' }).map((p) => paraLocal(p.previstoPara, SP).dia)
+    expect(dias).toEqual(['2026-12-23', '2026-12-24', '2026-12-28', '2026-12-29'])
+  })
+  it('garante um mínimo em agenda rara e um máximo em agenda frequente', () => {
+    expect(projetarRegra({ cron: '0 8 1 * *' })).toHaveLength(3)
+    expect(projetarRegra({ cron: '* * * * *' })).toHaveLength(200)
+  })
+  it('guarda o horário original da adiada', () => {
+    const [, , adiada] = projetarRegra({ cron: '0 8 * * *' }, { acao: 'adiar' })
+    expect(adiada && paraLocal(adiada.previstoPara, SP).dia).toBe('2026-12-28')
+    expect(adiada?.adiadaDe && paraLocal(adiada.adiadaDe, SP).dia).toBe('2026-12-25')
+  })
 })
 
 describe('ocorrências', () => {

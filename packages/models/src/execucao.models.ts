@@ -24,6 +24,8 @@ export type EstadoExecucao = z.infer<typeof estadoExecucaoSchema>
 export const ehFinal = (estado: EstadoExecucao) => (ESTADOS_FINAIS as readonly string[]).includes(estado)
 
 export const filtroExecucoesSchema = paginacaoSchema.extend({
+  /** `proximas` são as já registradas para o futuro; o resto é `historico`. */
+  periodo: z.enum(['proximas', 'historico']).default('historico'),
   estado: estadoExecucaoSchema.optional(),
   automacaoId: idSchema.optional(),
   agendamentoId: idSchema.optional(),
@@ -50,6 +52,8 @@ export interface Execucao {
   progresso: number | null
   itens: number | null
   criadaPor: string | null
+  /** Horário original, quando foi adiada para o próximo dia útil. */
+  adiadaDe: string | null
 }
 
 export interface Tentativa {
@@ -61,6 +65,8 @@ export interface Tentativa {
   encerradaEm: string | null
   codigoSaida: number | null
   resultado: string | null
+  /** Versão do código que rodou; nulo quando o código vem de uma pasta. */
+  commit: string | null
 }
 
 export interface Transicao {
@@ -76,6 +82,8 @@ export interface ExecucaoDetalhe extends Execucao {
   tentativas: Tentativa[]
   transicoes: Transicao[]
 }
+
+export const pularExecucaoSchema = z.object({ motivo: z.string().trim().max(200).default('') })
 
 export const filtroLogsSchema = z.object({
   tentativaId: idSchema,

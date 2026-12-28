@@ -30,7 +30,7 @@ export const ListaAgendamentos = ({ automacaoId }: { automacaoId?: string }) => 
   const [aberto, setAberto] = useState<Aberto>()
   const fechar = () => setAberto(undefined)
   const alternar = useAcao((a: Agendamento) => api.put(`agendamentos/${a.id}/ativo`, { ativo: !a.ativo }), {
-    recursos: ['agendamentos', 'automacoes', 'painel'],
+    recursos: ['agendamentos', 'automacoes', 'execucoes', 'painel'],
   })
   const itens = consulta.data?.filter((a) => !automacaoId || a.automacaoId === automacaoId)
 
@@ -76,7 +76,10 @@ export const ListaAgendamentos = ({ automacaoId }: { automacaoId?: string }) => 
             ),
           },
           { titulo: 'Poupado', celula: (a) => duracao(a.metricas.economiaS) },
-          { titulo: 'Estado', celula: (a) => <SeloAtivo ativo={a.ativo} inativo="Pausado" /> },
+          {
+            titulo: 'Estado',
+            celula: (a) => <SeloAtivo ativo={a.ativo} inativo="Pausado" />,
+          },
           {
             titulo: 'Ações',
             className: 'text-right',
@@ -91,9 +94,11 @@ export const ListaAgendamentos = ({ automacaoId }: { automacaoId?: string }) => 
                   <Play aria-hidden />
                 </Button>
                 <RowActionsMenu label={`Ações de ${a.nome}`}>
-                  <DropdownMenuItem onClick={() => setAberto({ tipo: 'proximas', agendamento: a })}>
-                    Próximas e pular dia
-                  </DropdownMenuItem>
+                  {a.tipo === 'manual' ? null : (
+                    <DropdownMenuItem onClick={() => setAberto({ tipo: 'proximas', agendamento: a })}>
+                      Próximas e pular
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem onClick={() => setAberto({ tipo: 'editar', agendamento: a })}>
                     Editar
                   </DropdownMenuItem>

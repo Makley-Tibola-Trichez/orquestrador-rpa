@@ -1,4 +1,4 @@
-import type { EstadoExecucao, TipoEvento } from '@repo/models'
+import type { EstadoExecucao, Execucao, TipoEvento } from '@repo/models'
 
 const formatador = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 const formatadorHora = new Intl.DateTimeFormat('pt-BR', { timeStyle: 'medium' })
@@ -29,9 +29,15 @@ export const duracao = (segundos: number | null | undefined) => {
 export const entre = (inicio: string | null, fim: string | null) =>
   inicio ? duracao(((fim ? Date.parse(fim) : Date.now()) - Date.parse(inicio)) / 1000) : '-'
 
+/** Quem ou o que criou a execução. */
+export const origemDaExecucao = (e: Execucao) => {
+  if (e.origem === 'manual') return `Manual: ${e.criadaPor}`
+  return e.adiadaDe ? `Adiada de ${dataHora(e.adiadaDe)}` : 'Agendada'
+}
+
 type Variante = 'tag' | 'tagMuted' | 'tagSuccess' | 'tagWarning' | 'tagDestructive'
 export const ESTADOS: Record<EstadoExecucao, { rotulo: string; variante: Variante }> = {
-  agendada: { rotulo: 'Adiada', variante: 'tagMuted' },
+  agendada: { rotulo: 'Agendada', variante: 'tagMuted' },
   na_fila: { rotulo: 'Na fila', variante: 'tag' },
   atrasada: { rotulo: 'Em atraso', variante: 'tagWarning' },
   aguardando_retentativa: { rotulo: 'Vai repetir', variante: 'tagWarning' },

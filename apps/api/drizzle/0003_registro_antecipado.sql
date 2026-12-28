@@ -1,0 +1,1 @@
+ALTER TABLE "execucoes" ADD COLUMN "adiada_de" timestamp with time zone;

@@ -10,7 +10,7 @@ import { dataHora } from '~/lib/formato'
 import { ListaAgendamentos } from '../agendamentos/lista-agendamentos'
 import { ListaExecucoes } from '../execucoes/lista-execucoes'
 import { DialogAutomacao } from './dialog-automacao'
-import { Instalacao } from './instalacao'
+import { Codigo } from './codigo'
 import { SegredosAutomacao } from './segredos-automacao'
 import { Situacao } from './tela-automacoes'
 
@@ -25,7 +25,7 @@ export const TelaAutomacao = ({ id }: { id: string }) => {
       <PageHeader
         title={a.nome}
         description={`${a.area} · ${a.processo} · próxima execução: ${dataHora(a.proximaEm)}`}
-        breadcrumb={['Automações', a.chave]}
+        breadcrumb={['Automações', a.nome]}
         actions={
           <>
             {a.gitlabUrl ? (
@@ -51,7 +51,7 @@ export const TelaAutomacao = ({ id }: { id: string }) => {
         <TabsList variant="line">
           <TabsTrigger value="agendamentos">Agendamentos</TabsTrigger>
           <TabsTrigger value="execucoes">Execuções</TabsTrigger>
-          <TabsTrigger value="instalacao">Instalação</TabsTrigger>
+          <TabsTrigger value="codigo">Código e comando</TabsTrigger>
           <TabsTrigger value="segredos">Segredos</TabsTrigger>
         </TabsList>
         <TabsContent value="agendamentos">
@@ -60,8 +60,8 @@ export const TelaAutomacao = ({ id }: { id: string }) => {
         <TabsContent value="execucoes">
           <ListaExecucoes automacaoId={id} />
         </TabsContent>
-        <TabsContent value="instalacao">
-          <Instalacao automacao={a} />
+        <TabsContent value="codigo">
+          <Codigo automacao={a} />
         </TabsContent>
         <TabsContent value="segredos">
           <SegredosAutomacao id={id} />

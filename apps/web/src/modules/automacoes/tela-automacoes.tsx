@@ -15,12 +15,13 @@ export const Situacao = ({ a }: { a: AutomacaoResumo }) => {
   return (
     <div className="flex flex-wrap gap-1">
       {a.ativo ? null : <Badge variant="tagMuted">Inativa</Badge>}
-      {a.vmsInstaladas === 0 ? <Badge variant="tagDestructive">Sem VM</Badge> : null}
+      {a.comando ? null : <Badge variant="tagDestructive">Sem comando</Badge>}
+      {a.vms === 0 ? <Badge variant="tagDestructive">Sem VM</Badge> : null}
       {a.rodando > 0 ? <Badge variant="tagSuccess">{a.rodando} rodando</Badge> : null}
       {a.demorando > 0 ? <Badge variant="tagWarning">{a.demorando} demorando</Badge> : null}
       {a.naFila > 0 ? <Badge variant="tag">{a.naFila} na fila</Badge> : null}
       {a.atrasadas > 0 ? <Badge variant="tagWarning">{a.atrasadas} em atraso</Badge> : null}
-      {a.ativo && a.vmsInstaladas > 0 && parada ? <Badge variant="tagMuted">Parada</Badge> : null}
+      {a.ativo && a.vms > 0 && parada ? <Badge variant="tagMuted">Parada</Badge> : null}
     </div>
   )
 }
@@ -31,7 +32,6 @@ const COLUNAS: Array<Coluna<AutomacaoResumo>> = [
     celula: (a) => (
       <Link to="/automacoes/$id" params={{ id: a.id }} className="font-semibold hover:underline">
         {a.nome}
-        <span className="block font-mono text-xs font-normal text-muted-foreground">{a.chave}</span>
       </Link>
     ),
   },
@@ -47,7 +47,7 @@ export const TelaAutomacoes = () => {
   const [busca, setBusca] = useState('')
   const termo = busca.trim().toLowerCase()
   const itens = consulta.data?.filter((a) =>
-    `${a.nome} ${a.chave} ${a.area} ${a.processo}`.toLowerCase().includes(termo),
+    `${a.nome} ${a.area} ${a.processo}`.toLowerCase().includes(termo),
   )
 
   return (

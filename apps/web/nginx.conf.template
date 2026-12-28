@@ -1,0 +1,39 @@
+map $http_upgrade $conexao {
+  default upgrade;
+  '' close;
+}
+
+server {
+  listen 8080;
+  root /usr/share/nginx/html;
+  server_tokens off;
+
+  gzip on;
+  gzip_types text/css application/javascript application/json image/svg+xml;
+
+  # A API, o login e os WebSockets ficam no mesmo endereço da tela: o cookie da sessão funciona sem CORS
+  location ~ ^/(api|auth|ws)/ {
+    proxy_pass ${API_URL};
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $conexao;
+    # O servidor manda um ping a cada 30 s, então uma conexão viva nunca chega a este limite
+    proxy_read_timeout 120s;
+  }
+
+  # O nome destes arquivos muda a cada versão, então podem ficar guardados no navegador
+  location /assets/ {
+    add_header Cache-Control "public, max-age=31536000, immutable";
+    try_files $uri =404;
+  }
+
+  # Qualquer outro caminho é uma rota da tela
+  location / {
+    add_header Cache-Control "no-cache";
+    add_header X-Content-Type-Options "nosniff";
+    add_header X-Frame-Options "DENY";
+    try_files $uri /index.html;
+  }
+}

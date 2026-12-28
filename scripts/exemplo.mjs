@@ -1,21 +1,24 @@
 // Cadastra um exemplo completo e configura o worker deste computador.
 // Uso: pnpm exemplo (com `pnpm dev` rodando). Só funciona num banco sem VMs cadastradas.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 process.loadEnvFile('.env')
-const { AUTH_URL, API_PORT, USUARIO_INICIAL_EMAIL, USUARIO_INICIAL_SENHA } = process.env
+const { API_PORT, USUARIO_INICIAL_EMAIL, USUARIO_INICIAL_SENHA } = process.env
 const API = `http://localhost:${API_PORT}`
 const ENV_WORKER = 'apps/worker/.env'
 
 const manual = { redirect: 'manual' }
 const inicio = await fetch(`${API}/api/sessao/entrar`, manual)
 const login = inicio.headers.getSetCookie()[0].split(';')[0]
-const pagina = await (await fetch(inicio.headers.get('location'))).text()
+// O endereço de login é o da tela; aqui vai direto à API, que tem o mesmo gateway
+const busca = new URL(inicio.headers.get('location')).search
+const pagina = await (await fetch(`${API}/auth/authorize${busca}`)).text()
 const campos = [...pagina.matchAll(/type="hidden" name="([^"]+)" value="([^"]*)"/g)].map((m) => [m[1], m[2]])
-const entrada = await fetch(`${AUTH_URL}/authorize`, {
+const entrada = await fetch(`${API}/auth/authorize`, {
   ...manual,
   method: 'POST',
-  headers: { origin: AUTH_URL },
+  headers: { origin: API },
   body: new URLSearchParams([...campos, ['email', USUARIO_INICIAL_EMAIL], ['senha', USUARIO_INICIAL_SENHA]]),
 })
 if (entrada.status !== 303) throw new Error('O usuário inicial do .env não conseguiu entrar.')
@@ -53,18 +56,26 @@ const pool = await chamar('POST', 'pools', { nome: 'Exemplo', descricao: 'Este c
 const vm = await chamar('POST', 'workers', { nome: 'Meu computador', poolId: pool.id })
 writeFileSync(
   ENV_WORKER,
-  readFileSync(`${ENV_WORKER}.example`, 'utf8')
-    .replace('WORKER_CLIENT_ID=', `WORKER_CLIENT_ID=${vm.clientId}`)
-    .replace('WORKER_CLIENT_SECRET=', `WORKER_CLIENT_SECRET=${vm.clientSecret}`),
+  `ORQUESTRADOR_URL=${API}
+WORKER_CLIENT_ID=${vm.clientId}
+WORKER_CLIENT_SECRET=${vm.clientSecret}
+`,
 )
-for (const [chave, nome] of [
-  ['ola-powershell', 'Olá em PowerShell'],
-  ['ola-python', 'Olá em Python'],
-  ['ola-node', 'Olá em Node'],
-]) {
+const EXEMPLOS = [
+  { nome: 'Olá em PowerShell', pasta: 'ola-powershell', comando: './main.ps1' },
+  {
+    nome: 'Olá em Python',
+    pasta: 'ola-python',
+    preparacao: 'uv sync',
+    comando: 'uv run --no-sync python main.py',
+  },
+  { nome: 'Olá em Node', pasta: 'ola-node', comando: 'node index.mjs', cancelamentoCooperativo: true },
+]
+for (const { pasta, ...dados } of EXEMPLOS) {
   const automacao = await chamar('POST', 'automacoes', {
-    nome,
-    chave,
+    ...dados,
+    origemCodigo: 'pasta',
+    pastaLocal: resolve('exemplos', pasta),
     areaId: area.id,
     processoId: processo.id,
   })

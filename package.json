@@ -12,7 +12,8 @@
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "test:e2e": "turbo run build --filter=@repo/auth --filter=@repo/api --filter=@repo/worker && node scripts/e2e.mjs",
+    "test:e2e": "turbo run build --filter=@repo/api --filter=@repo/worker && node testes/ciclo-completo.mjs",
+    "test:automacoes": "turbo run build --filter=@repo/api --filter=@repo/worker && node testes/automacoes.mjs",
     "lint": "oxlint --fix",
     "format": "oxfmt",
     "check": "pnpm lint && pnpm format && pnpm typecheck && pnpm test"
