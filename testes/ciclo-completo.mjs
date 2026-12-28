@@ -336,7 +336,7 @@ console.log('SEGREDO=' + process.env.SENHA_TESTE + ' VARIAVEL=' + process.env.UR
   conferir('salvar já registra as próximas', futuras.length === 200, String(futuras.length))
   const alvo = futuras.find((e) => Date.parse(e.previstoPara) > Date.now() + 5000)
   await chamar('POST', `execucoes/${alvo.id}/pular`, { motivo: 'teste' })
-  await chamar('PUT', `agendamentos/${normal.id}`, { ...agenda, prioridade: 'alta' })
+  await chamar('PUT', `agendamentos/${normal.id}`, { ...agenda, prioridade: 1 })
   conferir(
     'editar o agendamento mantém a pulada',
     (await proximasDe(normal.id)).find((e) => e.id === alvo.id)?.estado === 'ignorada',
