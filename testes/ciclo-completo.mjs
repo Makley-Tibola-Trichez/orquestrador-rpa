@@ -1,121 +1,17 @@
-// Teste de ponta a ponta: sobe os três serviços compilados em bancos e portas próprios.
-// Uso: pnpm test:e2e (precisa do Postgres ligado: pnpm db:up)
+// Teste de ponta a ponta: sobe a API e o worker compilados, em bancos e portas próprios, e percorre o ciclo todo.
+// Uso: pnpm test:e2e (precisa dos bancos ligados: pnpm db:up)
 import { execFileSync, spawn } from 'node:child_process'
-import {
-  appendFileSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
-import { createRequire } from 'node:module'
-import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as esperar } from 'node:timers/promises'
+import { ate, prepararAmbiente, statusDe } from './apoio.mjs'
 
-process.loadEnvFile('.env')
-const pg = createRequire(resolve('apps/api/package.json'))('pg')
-const pasta = mkdtempSync(join(tmpdir(), 'orquestrador-e2e-'))
-const arquivoLog = join(pasta, 'servicos.log')
-const API = 'http://localhost:3110'
-const AUTH = 'http://localhost:3120'
-const comBanco = (url, nome) => Object.assign(new URL(url), { pathname: `/${nome}` }).href
-const ambiente = {
-  ...process.env,
-  API_PORT: '3110',
-  AUTH_PORT: '3120',
-  AUTH_URL: AUTH,
-  DATABASE_URL: comBanco(process.env.DATABASE_URL, 'orquestrador_e2e'),
-  AUTH_DATABASE_URL: comBanco(process.env.AUTH_DATABASE_URL, 'autenticacao_e2e'),
-}
-
-const abertos = new Set()
-const subir = (app, extra = {}) => {
-  const processo = spawn(process.execPath, ['dist/main.js'], {
-    cwd: resolve('apps', app),
-    env: { ...ambiente, ...extra },
-  })
-  for (const fluxo of [processo.stdout, processo.stderr])
-    fluxo.on('data', (d) => appendFileSync(arquivoLog, `[${app}] ${d}`))
-  abertos.add(processo)
-  return processo
-}
-const derrubar = async (processo) => {
-  const fim = new Promise((ok) => processo.once('exit', ok))
-  processo.kill('SIGKILL')
-  await fim
-  abertos.delete(processo)
-}
-const ate = async (nome, condicao, ms = 30_000) => {
-  const prazo = Date.now() + ms
-  let ultimo
-  while (Date.now() < prazo) {
-    ultimo = await condicao().catch((erro) => erro.message)
-    if (ultimo && typeof ultimo !== 'string') return ultimo
-    await esperar(250)
-  }
-  throw new Error(`${nome}: tempo esgotado (${ultimo})`)
-}
-
-let falhas = 0
-const conferir = (nome, ok, detalhe = '') => {
-  if (!ok) falhas += 1
-  console.log(`${ok ? 'ok   ' : 'FALHA'} ${nome}${ok ? '' : ` ${detalhe}`}`)
-}
-
-let cookie = ''
-const chamar = async (metodo, caminho, corpo) => {
-  const r = await fetch(`${API}/api/${caminho}`, {
-    method: metodo,
-    headers: { cookie, 'content-type': 'application/json' },
-    body: corpo && JSON.stringify(corpo),
-  })
-  const texto = await r.text()
-  const dados = texto ? JSON.parse(texto) : undefined
-  if (!r.ok)
-    throw Object.assign(new Error(`${metodo} ${caminho}: ${r.status} ${texto}`), { status: r.status })
-  return dados
-}
-const statusDe = (promessa) =>
-  promessa.then(
-    () => 200,
-    (erro) => erro.status,
-  )
-
-const entrar = async () => {
-  const manual = { redirect: 'manual' }
-  const inicio = await fetch(`${API}/api/sessao/entrar?destino=/execucoes`, manual)
-  const login = inicio.headers.getSetCookie()[0].split(';')[0]
-  const pagina = await (await fetch(inicio.headers.get('location'))).text()
-  const campos = Object.fromEntries(
-    [...pagina.matchAll(/type="hidden" name="([^"]+)" value="([^"]*)"/g)].map((m) => [
-      m[1],
-      m[2].replaceAll('&amp;', '&'),
-    ]),
-  )
-  const enviar = (senha) =>
-    fetch(`${AUTH}/authorize`, {
-      ...manual,
-      method: 'POST',
-      headers: { origin: AUTH },
-      body: new URLSearchParams({ ...campos, email: process.env.USUARIO_INICIAL_EMAIL, senha }),
-    })
-  conferir('senha errada não entra', (await enviar('senha-errada')).status !== 303)
-  const retorno = new URL((await enviar(process.env.USUARIO_INICIAL_SENHA)).headers.get('location'))
-  const fim = await fetch(`${API}${retorno.pathname}${retorno.search}`, {
-    ...manual,
-    headers: { cookie: login },
-  })
-  cookie =
-    fim.headers
-      .getSetCookie()
-      .find((c) => c.startsWith('orq_sessao='))
-      ?.split(';')[0] ?? ''
-  conferir('login volta ao destino', fim.headers.get('location')?.endsWith('/execucoes'))
-}
+const teste = prepararAmbiente({ nome: 'e2e', porta: 3110 })
+const { API, pasta, conferir, chamar, entrar, derrubar, subirApi, apiNoAr, ligarWorker } = teste
+const sonda = async (caminho) => (await fetch(`${API}/api/internal/health${caminho}`)).json()
+const pelaPorta = async (metodo, caminho) =>
+  (await fetch(`${API}/auth/${caminho}`, { method: metodo })).status
 
 const pastaDe = (nome) => join(pasta, 'automacoes', nome)
 const automacaoTeste = (nome, codigo) => {
@@ -185,13 +81,7 @@ const ligarGit = async () => {
 }
 
 const executar = async () => {
-  const admin = new pg.Client({ connectionString: process.env.DATABASE_URL })
-  await admin.connect()
-  for (const banco of ['orquestrador_e2e', 'autenticacao_e2e']) {
-    await admin.query(`drop database if exists ${banco} with (force)`)
-    await admin.query(`create database ${banco}`)
-  }
-  await admin.end()
+  await teste.criarBancos()
 
   automacaoTeste(
     'orfao',
@@ -204,14 +94,28 @@ console.log('SEGREDO=' + process.env.SENHA_TESTE + ' VARIAVEL=' + process.env.UR
   )
   automacaoTeste('infinita', `console.log('rodando'); setInterval(() => {}, 1000)`)
 
-  subir('auth')
-  await ate('auth no ar', async () => (await fetch(`${AUTH}/saude`)).ok)
-  let api = subir('api')
-  const apiNoAr = () => ate('api no ar', async () => (await fetch(`${API}/api/saude/pronto`)).ok)
+  let api = subirApi()
   await apiNoAr()
 
+  const [saude, pronto] = await Promise.all(['', '/ready'].map(sonda))
+  conferir(
+    'sondas do Kubernetes respondem sem login',
+    saude.ok && pronto.ok && pronto.logs,
+    JSON.stringify(pronto),
+  )
   conferir('sem login recebe 401', (await statusDe(chamar('GET', 'automacoes'))) === 401)
-  await entrar()
+  await entrar({ conferindo: true })
+  conferir('gateway publica só o OAuth2', (await pelaPorta('GET', 'jwks')) === 200)
+  conferir(
+    'administração do login não sai pelo gateway',
+    (
+      await Promise.all(
+        ['admin/usuarios', '../admin/usuarios', '%61dmin/usuarios', '/admin/usuarios'].map((c) =>
+          pelaPorta('GET', c),
+        ),
+      )
+    ).every((s) => s === 404),
+  )
 
   const area = await chamar('POST', 'areas', { nome: 'Financeiro' })
   const processo = await chamar('POST', 'processos', { nome: 'Conciliação', tempoManualMin: 30 })
@@ -224,14 +128,7 @@ console.log('SEGREDO=' + process.env.SENHA_TESTE + ' VARIAVEL=' + process.env.UR
   await chamar('PUT', 'variaveis', { nome: 'URL_TESTE', valor: 'https://exemplo.test' })
 
   const vm = await chamar('POST', 'workers', { nome: 'VM-01', poolId: pool.id })
-  const ligarWorker = () =>
-    subir('worker', {
-      ORQUESTRADOR_URL: API,
-      WORKER_CLIENT_ID: vm.clientId,
-      WORKER_CLIENT_SECRET: vm.clientSecret,
-      WORKER_DADOS: join(pasta, 'dados'),
-      VIRTUAL_ENV: 'C:\\venv-alheio',
-    })
+  const ligarVm = () => ligarWorker(vm, 'dados', { VIRTUAL_ENV: 'C:\\venv-alheio' })
   const online = () =>
     ate('worker online', async () => (await chamar('GET', 'workers')).find((w) => w.presenca === 'online'))
 
@@ -273,7 +170,7 @@ console.log('SEGREDO=' + process.env.SENHA_TESTE + ' VARIAVEL=' + process.env.UR
   const ps = await criar('ola-powershell', { comando: './main.ps1', retentativas: 1, esperaRetentativaS: 1 })
   const semVm = await rodar(ps, { passos: 2 })
   conferir('sem VM fica atrasada', (await chegar(semVm, 'atrasada')).estado === 'atrasada')
-  let worker = ligarWorker()
+  let worker = ligarVm()
   await online()
   const primeira = await chegar(semVm, 'concluida', 'falhou')
   const logs = await lerLogs(primeira)
@@ -400,9 +297,9 @@ console.log('SEGREDO=' + process.env.SENHA_TESTE + ' VARIAVEL=' + process.env.UR
   await derrubar(worker)
   await derrubar(api)
   await esperar(2000)
-  api = subir('api')
+  api = subirApi()
   await apiNoAr()
-  worker = ligarWorker()
+  worker = ligarVm()
   const sobrevivente = await chegar(longa, 'concluida', 'falhou', 'interrompida')
   const passos = (await lerLogs(sobrevivente)).match(/^Passo \d+ de 14$/gm)?.length
   conferir(
@@ -505,14 +402,4 @@ console.log('SEGREDO=' + process.env.SENHA_TESTE + ' VARIAVEL=' + process.env.UR
   conferir('sair encerra a sessão', (await statusDe(chamar('GET', 'sessao'))) === 401)
 }
 
-try {
-  await executar()
-} catch (erro) {
-  falhas += 1
-  console.log(`FALHA ${erro.stack}`)
-} finally {
-  await Promise.all([...abertos].map(derrubar))
-}
-console.log(falhas ? `${falhas} falha(s). Logs: ${arquivoLog}` : 'Tudo certo')
-if (!falhas) rmSync(pasta, { recursive: true, force: true, maxRetries: 5 })
-process.exit(falhas ? 1 : 0)
+await teste.rodar(executar)

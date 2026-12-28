@@ -1,0 +1,8 @@
+{
+  "name": "automacoes-de-teste",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "playwright": "1.66.1"
+  }
+}
