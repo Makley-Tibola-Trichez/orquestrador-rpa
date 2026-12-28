@@ -120,7 +120,7 @@ export type MensagemDaApi = z.infer<typeof mensagemDaApiSchema>
 
 /** Aviso enviado ao navegador: o que mudou. Os dados vêm sempre do REST. */
 export interface AvisoPainel {
-  recurso: 'execucoes' | 'workers' | 'eventos' | 'logs'
+  recurso: 'execucoes' | 'filas' | 'workers' | 'eventos' | 'logs'
   id?: string
 }
 

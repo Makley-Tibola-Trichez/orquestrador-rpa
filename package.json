@@ -5,6 +5,9 @@
   "scripts": {
     "dev": "turbo run dev --filter=!@repo/worker",
     "dev:worker": "pnpm --filter @repo/worker dev",
+    "dev:fila": "pnpm --filter @repo/api dev:fila",
+    "fila:up": "docker compose --profile kafka up -d --build --wait && pnpm fila:topicos",
+    "fila:topicos": "pnpm --filter @repo/api topicos",
     "exemplo": "node scripts/exemplo.mjs",
     "db:up": "docker compose up -d --build --wait",
     "db:down": "docker compose down",
@@ -13,6 +16,7 @@
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:e2e": "turbo run build --filter=@repo/api --filter=@repo/worker && node testes/ciclo-completo.mjs",
+    "test:fila": "turbo run build --filter=@repo/api --filter=@repo/worker && node testes/fila.mjs",
     "test:automacoes": "turbo run build --filter=@repo/api --filter=@repo/worker && node testes/automacoes.mjs",
     "lint": "oxlint --fix",
     "format": "oxfmt",

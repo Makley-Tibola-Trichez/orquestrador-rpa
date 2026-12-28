@@ -1,15 +1,15 @@
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import type { Codigo, Ordem } from '@repo/models'
-import { decifrar } from '@repo/servidor'
 import { BancoService } from '../../db/banco.service'
-import type { automacoes, workers } from '../../db/schema'
-import { env } from '../../env'
+import type { workers } from '../../db/schema'
 import { AvisosService } from '../avisos/avisos.service'
 import { ConexoesService } from '../conexoes/conexoes.service'
 import { CicloDeVidaService } from './ciclo-de-vida.service'
+import { DespachoFilaService } from './despacho-fila.service'
 import { DespachoRepository } from './despacho.repository'
 import { estaAguardando } from './execucoes.regras'
-import { ExecucoesRepository, type LinhaExecucao } from './execucoes.repository'
+import { ExecucoesRepository } from './execucoes.repository'
+import { type Ocupacao, OcupacaoService } from './ocupacao.service'
+import { OrdemService } from './ordem.service'
 import { TentativasRepository } from './tentativas.repository'
 
 const LOTE = 500
@@ -18,25 +18,12 @@ const PRAZO_OFERTA_S = 30
 type LinhaVm = typeof workers.$inferSelect
 type ItemDaFila = Awaited<ReturnType<DespachoRepository['listarFila']>>[number]
 
-/** Quantas vagas estão tomadas por VM, por automação e por agendamento. */
-class Ocupacao {
-  private readonly contagem = new Map<string, number>()
-
-  ocupar(...ids: string[]) {
-    for (const id of ids) this.contagem.set(id, this.de(id) + 1)
-  }
-
-  de(id: string) {
-    return this.contagem.get(id) ?? 0
-  }
-}
-
 const atrasada = (motivo: string) => ({ estado: 'atrasada' as const, motivo })
 const naFila = (motivo: string) => ({ estado: 'na_fila' as const, motivo })
-const abrir = (cifrado: string) => decifrar(cifrado, env.CHAVE_CIFRA)
 
 /**
- * Entrega as execuções da fila às VMs, respeitando os limites.
+ * Entrega às VMs as execuções agendadas e sob demanda, respeitando os limites. Os itens das filas têm o
+ * próprio despachante (`DespachoFilaService`) e só a autorização, abaixo, é a mesma.
  *
  * A entrega tem dois passos, para uma execução nunca rodar em duas VMs:
  *   1. oferta: a tentativa é gravada e a VM recebe só o ID (`ofertar`);
@@ -57,6 +44,9 @@ export class DespachoService {
     @Inject(CicloDeVidaService) private readonly ciclo: CicloDeVidaService,
     @Inject(ConexoesService) private readonly conexoes: ConexoesService,
     @Inject(AvisosService) private readonly avisos: AvisosService,
+    @Inject(OcupacaoService) private readonly ocupacoes: OcupacaoService,
+    @Inject(OrdemService) private readonly ordens: OrdemService,
+    @Inject(DespachoFilaService) private readonly filas: DespachoFilaService,
   ) {}
 
   /**
@@ -64,6 +54,8 @@ export class DespachoService {
    * Uma rodada por vez: pedidos feitos durante a rodada viram uma única repetição.
    */
   async despachar() {
+    // O que abriu vaga aqui pode ter aberto lá. Corre à parte: nenhum dos dois espera o outro
+    void this.filas.despachar()
     this.pedido = true
     if (this.rodando) return
     this.rodando = true
@@ -84,7 +76,7 @@ export class DespachoService {
     if (fila.length === 0) return
     const conectadas = new Set(this.conexoes.prontas().map(([id]) => id))
     const vms = (await this.repositorio.listarVmsAtivas()).filter((vm) => conectadas.has(vm.id))
-    const ocupacao = await this.medirOcupacao()
+    const ocupacao = await this.ocupacoes.medir('comum')
 
     for (const item of fila) {
       const destino = this.escolherDestino(item, vms, ocupacao)
@@ -95,17 +87,6 @@ export class DespachoService {
       if (await this.ofertar(item.execucao.id, destino.vm.id))
         ocupacao.ocupar(destino.vm.id, item.automacao.id, item.execucao.agendamentoId)
     }
-  }
-
-  private async medirOcupacao() {
-    const ocupacao = new Ocupacao()
-    const abertas = await this.repositorio.listarTentativasAbertas()
-    for (const t of abertas) ocupacao.ocupar(t.workerId, t.automacaoId, t.agendamentoId)
-    // Processo que continua vivo numa execução já dada como interrompida também ocupa a vaga
-    const conhecidas = new Set(abertas.map((t) => t.id))
-    for (const [vmId, conexao] of this.conexoes.prontas())
-      for (const id of conexao.vivas) if (!conhecidas.has(id)) ocupacao.ocupar(vmId)
-    return ocupacao
   }
 
   /** A VM menos ocupada do pool, ou o motivo de ter que esperar. */
@@ -124,7 +105,7 @@ export class DespachoService {
     const esperaAnterior = execucao.origem === 'agendada' && agendamento.sobreposicao !== 'simultanea'
     if (esperaAnterior && ocupacao.de(execucao.agendamentoId) > 0)
       return naFila('Aguardando a execução anterior deste agendamento')
-    if (ocupacao.de(automacao.id) >= automacao.limite)
+    if (automacao.limite !== null && ocupacao.de(automacao.id) >= automacao.limite)
       return naFila('Limite de execuções simultâneas da automação')
     const [vm] = online
       .filter((candidata) => ocupacao.de(candidata.id) < pool.limitePorVm)
@@ -165,17 +146,20 @@ export class DespachoService {
   /** Passo 2: a VM aceitou. Marca como autorizada e só então envia o comando e os segredos. */
   autorizar(workerId: string, tentativaId: string) {
     return this.banco.transacao(async () => {
+      const ofertada = await this.tentativas.buscarDaVm(tentativaId, workerId)
+      if (!ofertada) return
+      // Trava primeiro a execução, como todos os outros caminhos, para dois deles nunca esperarem um pelo outro
+      const execucao = await this.execucoes.travar(ofertada.execucaoId)
+      if (execucao?.estado !== 'pendente') return
       const tentativa = await this.tentativas.autorizar(tentativaId, workerId)
       if (!tentativa) return
-      const execucao = await this.ciclo.travar(tentativa.execucaoId)
-      if (execucao.estado !== 'pendente') return
       await this.execucoes.atualizar(execucao.id, {
         tentativaAtual: tentativa.numero,
         progresso: null,
         fase: null,
         itens: null,
       })
-      const ordem = await this.montarOrdem(execucao, tentativaId, tentativa.numero)
+      const ordem = await this.ordens.montar(execucao, workerId, tentativaId, tentativa.numero)
       if (!ordem) return
       this.banco.aoConfirmar(() => {
         this.conexoes.obter(workerId)?.vivas.add(tentativaId)
@@ -184,48 +168,12 @@ export class DespachoService {
     })
   }
 
-  /** Junta tudo o que a VM precisa. É por isso que nada precisa ser configurado nela. */
-  private async montarOrdem(
-    execucao: LinhaExecucao,
-    tentativaId: string,
-    numero: number,
-  ): Promise<Ordem | undefined> {
-    const linha = await this.repositorio.buscarAutomacao(execucao.automacaoId)
-    if (!linha) return undefined
-    const { automacao } = linha
-    const variaveis = await this.repositorio.listarVariaveis()
-    const segredos = await this.repositorio.listarSegredosCifrados(automacao.id)
-    return {
-      tentativaId,
-      execucaoId: execucao.id,
-      automacaoId: automacao.id,
-      automacao: automacao.nome,
-      numero,
-      comando: {
-        codigo: this.origemDoCodigo(automacao, linha.tokenCifrado ? abrir(linha.tokenCifrado) : null),
-        diretorio: automacao.diretorio,
-        preparacao: automacao.preparacao,
-        comando: automacao.comando,
-        cooperativo: automacao.cancelamentoCooperativo,
-        mostrarJanela: automacao.mostrarJanela,
-      },
-      tempoLimiteS: execucao.tempoLimiteMin * 60,
-      parametros: execucao.parametros,
-      variaveis: Object.fromEntries(variaveis.map((v) => [v.nome, v.valor])),
-      segredos: Object.fromEntries(segredos.map((s) => [s.nome, abrir(s.cifrado)])),
-    }
-  }
-
-  private origemDoCodigo(automacao: typeof automacoes.$inferSelect, token: string | null): Codigo {
-    if (automacao.origemCodigo === 'pasta') return { tipo: 'pasta', caminho: automacao.pastaLocal }
-    return { tipo: 'git', url: automacao.gitlabUrl, referencia: automacao.gitReferencia, token }
-  }
-
-  /** Ofertas sem resposta voltam para a fila. */
+  /** Ofertas sem resposta voltam para a fila, inclusive as dos itens. */
   async vencerOfertas() {
     for (const oferta of await this.tentativas.listarOfertasVencidas(PRAZO_OFERTA_S))
       await this.banco.transacao(async () => {
-        const execucao = await this.ciclo.travar(oferta.execucaoId)
+        const execucao = await this.execucoes.travar(oferta.execucaoId)
+        if (!execucao) return
         const atual = await this.tentativas.buscarAberta(oferta.execucaoId)
         // A VM pode ter aceitado entre a consulta e a trava
         if (atual?.id !== oferta.id || atual.autorizadaEm) return

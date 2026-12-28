@@ -137,8 +137,10 @@ export class MensagensService {
   private async aplicarSinais(tentativa: LinhaTentativa, linhas: LinhaWorker[]) {
     const { commit, ...andamento } = lerSinais(linhas)
     if (commit) await this.tentativas.atualizar(tentativa.id, { commit })
-    if (Object.keys(andamento).length > 0) await this.execucoes.atualizar(tentativa.execucaoId, andamento)
-    else if (!commit) return
-    this.avisos.avisar({ recurso: 'execucoes', id: tentativa.execucaoId })
+    const mudou = Object.keys(andamento).length > 0
+    const execucao = mudou ? await this.execucoes.atualizar(tentativa.execucaoId, andamento) : undefined
+    if (!mudou && !commit) return
+    const recurso = execucao?.origem === 'fila' ? 'filas' : 'execucoes'
+    this.avisos.avisar({ recurso, id: tentativa.execucaoId })
   }
 }

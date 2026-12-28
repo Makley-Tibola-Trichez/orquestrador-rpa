@@ -11,6 +11,6 @@ import { ProjecaoService } from './projecao.service'
   imports: [ExecucoesModule],
   controllers: [AgendamentosController],
   providers: [AgendamentosRepository, AgendamentosService, BloqueiosService, GeradorService, ProjecaoService],
-  exports: [GeradorService, ProjecaoService],
+  exports: [AgendamentosService, GeradorService, ProjecaoService],
 })
 export class AgendamentosModule {}

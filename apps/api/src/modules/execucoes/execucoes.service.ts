@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common'
 import type { FiltroExecucoes } from '@repo/models'
-import { naoEncontrado } from '@repo/servidor'
+import { ErroApi, naoEncontrado } from '@repo/servidor'
 import { BancoService } from '../../db/banco.service'
 import { CicloDeVidaService } from './ciclo-de-vida.service'
 import { DespachoService } from './despacho.service'
@@ -71,6 +71,8 @@ export class ExecucoesService {
   async reexecutar(id: string, autor: string) {
     const nova = await this.banco.transacao(async () => {
       const original = await this.ciclo.travar(id)
+      if (original.origem === 'fila')
+        throw new ErroApi(409, 'item_de_fila', 'Esta execução é de um item de fila. Reabra o item.')
       const agendamento = await this.execucoes.buscarAgendamento(original.agendamentoId)
       if (!agendamento) throw naoEncontrado('Agendamento')
       return this.ciclo.criar(agendamento, {

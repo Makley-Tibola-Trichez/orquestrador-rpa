@@ -1,5 +1,12 @@
 import { z } from 'zod'
-import { FUSO_PADRAO, fusoSchema, idSchema, nomeSchema, parametrosSchema } from './comum.models'
+import {
+  FUSO_PADRAO,
+  fusoSchema,
+  idSchema,
+  nomeSchema,
+  parametrosSchema,
+  prioridadeSchema,
+} from './comum.models'
 
 export const TIPOS_AGENDAMENTO = ['cron', 'intervalo', 'unica', 'manual'] as const
 export const tipoAgendamentoSchema = z.enum(TIPOS_AGENDAMENTO)
@@ -23,7 +30,7 @@ export const agendamentoEntradaSchema = z
     inicioLocal: z.union([z.literal(''), dataHoraLocal]).default(''),
     fuso: fusoSchema.default(FUSO_PADRAO),
     parametros: parametrosSchema.default({}),
-    prioridade: z.enum(['normal', 'alta']).default('normal'),
+    prioridade: prioridadeSchema,
     sobreposicao: sobreposicaoSchema.default('ignorar_nova'),
     politicaPerdidas: politicaPerdidasSchema.default('so_ultima'),
     /** Atraso máximo aceito antes de a execução ser descartada. */

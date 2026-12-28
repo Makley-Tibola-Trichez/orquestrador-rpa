@@ -7,6 +7,8 @@ import { AutomacoesModule } from './modules/automacoes/automacoes.module'
 import { CalendariosModule } from './modules/calendarios/calendarios.module'
 import { EventosModule } from './modules/eventos/eventos.module'
 import { ExecucoesModule } from './modules/execucoes/execucoes.module'
+import { FilasModule } from './modules/filas/filas.module'
+import { IntegracoesModule } from './modules/integracoes/integracoes.module'
 import { PainelModule } from './modules/painel/painel.module'
 import { PoolsModule } from './modules/pools/pools.module'
 import { ProcessosModule } from './modules/processos/processos.module'
@@ -36,6 +38,8 @@ import { WorkersModule } from './modules/workers/workers.module'
     WorkersModule,
     AgendamentosModule,
     ExecucoesModule,
+    FilasModule,
+    IntegracoesModule,
     RotinasModule,
     // Acompanhamento
     PainelModule,

@@ -36,6 +36,13 @@
       "when": 1798426729926,
       "tag": "0004_logs_no_mongodb",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798480437487,
+      "tag": "0005_automacoes_por_fila",
+      "breakpoints": true
     }
   ]
 }

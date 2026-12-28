@@ -7,6 +7,8 @@ import { paraLocal } from '../../dominio/tempo'
 import { AvisosService } from '../avisos/avisos.service'
 import { ConexoesService } from '../conexoes/conexoes.service'
 import { EventosService } from '../eventos/eventos.service'
+import type { LinhaItem } from '../filas/itens.repository'
+import { ItensService } from '../filas/itens.service'
 import { aindaNaoSaiu, ehFalha, motivoDaFalha, podeRepetir } from './execucoes.regras'
 import { ExecucoesRepository, type LinhaAgendamento, type LinhaExecucao } from './execucoes.repository'
 import { TentativasRepository } from './tentativas.repository'
@@ -33,6 +35,9 @@ interface NovaExecucao {
  * `agendada` é a execução registrada com antecedência (`agendar`). Na hora dela, `criar` a coloca na fila.
  * Uma pessoa pode pular antes disso (`pular`), e ela vira `ignorada`.
  *
+ * A execução de um item de fila é a exceção: nasce `pendente`, já com a VM escolhida (`criarDoItem`), e nunca
+ * repete. Quem repete é o item, com outra execução. O fim dela decide o destino do item na mesma transação.
+ *
  * `interrompida` é quando não dá para saber como terminou (a VM caiu, por exemplo).
  *
  * Todo método que altera algo roda dentro de `banco.transacao()`: a mudança de estado, o histórico, os
@@ -47,6 +52,7 @@ export class CicloDeVidaService {
     @Inject(EventosService) private readonly eventos: EventosService,
     @Inject(AvisosService) private readonly avisos: AvisosService,
     @Inject(ConexoesService) private readonly conexoes: ConexoesService,
+    @Inject(ItensService) private readonly itens: ItensService,
   ) {}
 
   async travar(id: string) {
@@ -80,8 +86,11 @@ export class CicloDeVidaService {
         motivo,
         autor,
       })
-      this.avisos.avisar({ recurso: 'execucoes', id: nova.id })
-      if (final) await this.fecharContas(nova)
+      this.avisarMudanca(nova)
+      if (final) {
+        await this.fecharContas(nova)
+        await this.itens.receberDesfecho(nova)
+      }
       return nova
     })
   }
@@ -128,6 +137,31 @@ export class CicloDeVidaService {
       this.avisos.avisar({ recurso: 'execucoes', id: execucao.id })
       if (ignorar)
         await this.eventos.registrar('execucao_ignorada', `${agendamento.nome}: ${ignorar}`, execucao.id)
+      return execucao
+    })
+  }
+
+  /** Execução de um item de fila, já com a vaga reservada na VM. */
+  criarDoItem(agendamentoId: string, item: LinhaItem, workerId: string) {
+    return this.banco.transacao(async () => {
+      const agendamento = await this.execucoes.buscarAgendamento(agendamentoId)
+      if (!agendamento) throw naoEncontrado('Agendamento')
+      const execucao = await this.execucoes.inserir({
+        ...(await this.copiarCadastro(agendamento)),
+        origem: 'fila',
+        estado: 'pendente',
+        itemId: item.id,
+        workerId,
+        previstoPara: new Date(),
+        disponivelEm: item.disponivelEm,
+        parametros: agendamento.parametros,
+        prioridade: item.prioridade,
+        retentativas: 0,
+        criadaPor: item.autor,
+      })
+      if (!execucao) throw new Error('A execução do item não foi gravada')
+      await this.execucoes.inserirTransicao({ execucaoId: execucao.id, para: 'pendente', autor: 'sistema' })
+      this.avisarMudanca(execucao)
       return execucao
     })
   }
@@ -196,7 +230,7 @@ export class CicloDeVidaService {
       automacaoId: agendamento.automacaoId,
       agendamentoId: agendamento.id,
       poolId: agendamento.poolId,
-      prioridade: agendamento.prioridade === 'alta' ? 1 : 0,
+      prioridade: agendamento.prioridade,
     }
   }
 
@@ -223,6 +257,12 @@ export class CicloDeVidaService {
     return this.banco.transacao(async () => {
       await this.tentativas.remover(tentativaId)
       if (execucao.estado === 'cancelando') return this.mudarEstado(execucao, 'cancelada', motivo, 'sistema')
+      if (execucao.itemId) {
+        // Quem espera na fila é o item; esta execução não chegou a existir para a VM
+        await this.itens.devolver(execucao, motivo)
+        await this.execucoes.remover(execucao.id)
+        return execucao
+      }
       return this.mudarEstado(execucao, 'na_fila', motivo, 'sistema', { workerId: null })
     })
   }
@@ -280,7 +320,13 @@ export class CicloDeVidaService {
       motivo: `Resultado recebido depois do encerramento: ${fim.resultado}`,
       autor: 'vm',
     })
-    this.avisos.avisar({ recurso: 'execucoes', id: execucao.id })
+    this.avisarMudanca(execucao)
+    await this.itens.receberResultadoTardio(execucao, fim.resultado)
+  }
+
+  /** As filas avisam à parte: com muitos itens, cada aviso comum faria todas as telas recarregarem. */
+  private avisarMudanca({ id, origem }: LinhaExecucao) {
+    this.avisos.avisar({ recurso: origem === 'fila' ? 'filas' : 'execucoes', id })
   }
 
   /** Aplica a regra do agendamento quando a execução anterior ainda está aberta. */
@@ -312,6 +358,8 @@ export class CicloDeVidaService {
         economiaS: ok && execucao.itens !== 0 ? execucao.tempoManualMin * 60 : 0,
       })
 
+    // Nas filas o alerta é por fila, e não por item (`ItensService`)
+    if (execucao.origem === 'fila') return
     const motivo = execucao.motivo ? `: ${execucao.motivo}` : ''
     if (execucao.estado === 'interrompida')
       await this.eventos.registrar('execucao_interrompida', `${nome} foi interrompida${motivo}`, execucao.id)

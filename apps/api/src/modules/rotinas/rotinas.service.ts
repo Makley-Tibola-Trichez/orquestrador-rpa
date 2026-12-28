@@ -3,8 +3,10 @@ import { GeradorService } from '../agendamentos/gerador.service'
 import { ProjecaoService } from '../agendamentos/projecao.service'
 import { AlertasService } from '../alertas/alertas.service'
 import { EventosService } from '../eventos/eventos.service'
+import { DespachoFilaService } from '../execucoes/despacho-fila.service'
 import { DespachoService } from '../execucoes/despacho.service'
 import { PrazosService } from '../execucoes/prazos.service'
+import { ItensService } from '../filas/itens.service'
 import { SessaoService } from '../sessao/sessao.service'
 import { WorkersService } from '../workers/workers.service'
 
@@ -21,6 +23,8 @@ export class RotinasService implements OnApplicationShutdown {
     @Inject(GeradorService) private readonly gerador: GeradorService,
     @Inject(ProjecaoService) private readonly projecao: ProjecaoService,
     @Inject(DespachoService) private readonly despacho: DespachoService,
+    @Inject(DespachoFilaService) private readonly despachoFila: DespachoFilaService,
+    @Inject(ItensService) private readonly itens: ItensService,
     @Inject(PrazosService) private readonly prazos: PrazosService,
     @Inject(WorkersService) private readonly workers: WorkersService,
     @Inject(AlertasService) private readonly alertas: AlertasService,
@@ -33,10 +37,12 @@ export class RotinasService implements OnApplicationShutdown {
       await this.gerador.gerarVencidas()
       await this.despacho.despachar()
     })
+    // Filas e alertas têm relógio próprio: uma fila grande ou um webhook lento não atrasa os agendamentos
+    this.repetir(1000, () => this.despachoFila.despachar())
+    this.repetir(5000, () => this.alertas.enviarPendentes())
     this.repetir(5000, async () => {
       await this.despacho.vencerOfertas()
       await this.workers.conferirPresenca()
-      await this.alertas.enviarPendentes()
     })
     this.repetir(15_000, async () => {
       await this.prazos.vencerFila()
@@ -48,6 +54,7 @@ export class RotinasService implements OnApplicationShutdown {
     this.repetir(60 * 60_000, async () => {
       await this.projecao.completarTodas()
       await this.prazos.apagarAntigas()
+      await this.itens.apagarConteudos()
       await this.eventos.apagarAntigos()
       await this.sessoes.apagarVencidas()
     })

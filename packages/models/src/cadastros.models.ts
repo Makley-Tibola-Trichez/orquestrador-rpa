@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { idSchema, nomeSchema, textoOpcionalSchema } from './comum.models'
+import { idSchema, nomeSchema, prioridadeSchema, textoOpcionalSchema } from './comum.models'
 
 export const areaEntradaSchema = z.object({ nome: nomeSchema, ativo: z.boolean().default(true) })
 export type AreaEntrada = z.infer<typeof areaEntradaSchema>
@@ -18,8 +18,10 @@ export type Processo = ProcessoEntrada & { id: string }
 export const poolEntradaSchema = z.object({
   nome: nomeSchema,
   descricao: textoOpcionalSchema,
-  /** Execuções simultâneas em cada VM do pool. */
+  /** Execuções agendadas e sob demanda ao mesmo tempo em cada VM do pool. */
   limitePorVm: z.coerce.number().int().min(1, 'Mínimo de 1').max(100).default(1),
+  /** Itens de fila ao mesmo tempo em cada VM, em vagas separadas das de cima. Com 0, o pool não atende filas. */
+  limiteFilaPorVm: z.coerce.number().int().min(0).max(100).default(0),
   pausado: z.boolean().default(false),
 })
 export type PoolEntrada = z.infer<typeof poolEntradaSchema>
@@ -33,7 +35,13 @@ export type Pool = PoolEntrada & {
 
 const scriptSchema = z.string().trim().max(20_000)
 
+/** `execucao` só roda quando alguém pede, `agendada` segue horários e `fila` roda uma vez por item registrado. */
+export const TIPOS_AUTOMACAO = ['execucao', 'agendada', 'fila'] as const
+export const tipoAutomacaoSchema = z.enum(TIPOS_AUTOMACAO)
+export type TipoAutomacao = z.infer<typeof tipoAutomacaoSchema>
+
 const camposAutomacaoSchema = z.object({
+  tipo: tipoAutomacaoSchema.default('agendada'),
   nome: nomeSchema,
   descricao: textoOpcionalSchema,
   areaId: idSchema,
@@ -89,9 +97,18 @@ const camposAutomacaoSchema = z.object({
     .regex(/^(-?\d+(\s*,\s*-?\d+)*)?$/, 'Use números separados por vírgula')
     .default(''),
 
-  /** Execuções simultâneas desta automação, somando todas as VMs. */
-  limite: z.coerce.number().int().min(1).max(100).default(1),
-  tempoLimiteMin: z.coerce.number().int().min(1).max(10_080).default(60),
+  /** Onde roda. Só nos tipos execução e fila: nas agendadas, cada agendamento escolhe o seu. */
+  poolId: idSchema.nullable().default(null),
+  /** Só na fila: VMs do pool que podem receber itens. Vazio são todas. */
+  vmIds: z.array(idSchema).max(500).default([]),
+  /** Vale para execução e fila; nas agendadas, a prioridade fica no agendamento. */
+  prioridade: prioridadeSchema,
+  /** Execuções simultâneas desta automação, somando todas as VMs. Nulo, só na fila, é sem limite próprio. */
+  limite: z.coerce.number().int().min(1).max(1000).nullable().default(1),
+  /** Nulo, só na fila, é sem limite de tempo. */
+  tempoLimiteMin: z.coerce.number().int().min(1).max(10_080).nullable().default(60),
+  /** Só na fila: repete sozinho o item interrompido ou que passou do tempo, em vez de mandar para revisão. */
+  repetirInterrompida: z.boolean().default(false),
   retentativas: z.coerce.number().int().min(0).max(10).default(0),
   esperaRetentativaS: z.coerce.number().int().min(0).max(86_400).default(60),
   ativo: z.boolean().default(true),
@@ -101,6 +118,12 @@ export const automacaoEntradaSchema = camposAutomacaoSchema.superRefine((dados, 
   const exigir = (campo: 'gitlabUrl' | 'gitReferencia' | 'pastaLocal', message: string) => {
     if (!dados[campo]) contexto.addIssue({ code: 'custom', path: [campo], message })
   }
+  if (dados.tipo !== 'agendada' && !dados.poolId)
+    contexto.addIssue({ code: 'custom', path: ['poolId'], message: 'Escolha o pool' })
+  if (dados.tipo !== 'fila')
+    for (const campo of ['limite', 'tempoLimiteMin'] as const)
+      if (dados[campo] === null)
+        contexto.addIssue({ code: 'custom', path: [campo], message: 'Informe um valor' })
   if (dados.origemCodigo === 'pasta') return exigir('pastaLocal', 'Informe a pasta')
   exigir('gitlabUrl', 'Informe o link do projeto')
   exigir('gitReferencia', 'Informe a branch ou a tag')
@@ -136,15 +159,14 @@ export const calendarioEntradaSchema = z.object({
 export type CalendarioEntrada = z.infer<typeof calendarioEntradaSchema>
 export type Calendario = CalendarioEntrada & { id: string }
 
-export const variavelEntradaSchema = z.object({
-  nome: z
-    .string()
-    .trim()
-    .regex(/^[A-Z][A-Z0-9_]*$/, 'Use maiúsculas, números e _')
-    .max(80)
-    .refine((nome) => !nomeDeVariavelProibido(nome), 'Este nome é reservado pelo sistema'),
-  valor: z.string().max(10_000),
-})
+const nomeDeVariavelSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Z][A-Z0-9_]*$/, 'Use maiúsculas, números e _')
+  .max(80)
+  .refine((nome) => !nomeDeVariavelProibido(nome), 'Este nome é reservado pelo sistema')
+
+export const variavelEntradaSchema = z.object({ nome: nomeDeVariavelSchema, valor: z.string().max(10_000) })
 export type VariavelEntrada = z.infer<typeof variavelEntradaSchema>
 export type Variavel = VariavelEntrada & { id: string }
 export interface Segredo {
@@ -152,6 +174,23 @@ export interface Segredo {
   nome: string
   atualizadoEm: string
 }
+
+/** Variáveis de uma VM. Valem mais que as globais de mesmo nome. */
+export const variaveisDaVmSchema = z.object({
+  variaveis: z
+    .array(
+      z.object({
+        nome: nomeDeVariavelSchema,
+        /** Nulo mantém o valor sigiloso já gravado, que a tela nunca recebe. */
+        valor: z.string().max(10_000).nullable(),
+        sigilosa: z.boolean().default(false),
+      }),
+    )
+    .max(200)
+    .refine((lista) => new Set(lista.map((v) => v.nome)).size === lista.length, 'Há nomes repetidos'),
+})
+export type VariaveisDaVm = z.infer<typeof variaveisDaVmSchema>
+export type VariavelDaVm = VariaveisDaVm['variaveis'][number]
 
 const PROIBIDAS = new Set([
   'PATH',

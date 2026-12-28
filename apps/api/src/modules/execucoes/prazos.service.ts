@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import { BancoService } from '../../db/banco.service'
 import { AvisosService } from '../avisos/avisos.service'
 import { EventosService } from '../eventos/eventos.service'
+import { ItensService } from '../filas/itens.service'
 import { CicloDeVidaService } from './ciclo-de-vida.service'
 import { ExecucoesRepository } from './execucoes.repository'
 import { TentativasRepository } from './tentativas.repository'
@@ -22,6 +23,7 @@ export class PrazosService {
     @Inject(CicloDeVidaService) private readonly ciclo: CicloDeVidaService,
     @Inject(EventosService) private readonly eventos: EventosService,
     @Inject(AvisosService) private readonly avisos: AvisosService,
+    @Inject(ItensService) private readonly itens: ItensService,
   ) {}
 
   /** Descarta quem esperou demais na fila, guardando o motivo da espera. */
@@ -49,10 +51,12 @@ export class PrazosService {
   }
 
   async marcarDemoradas() {
-    for (const { id, nome } of await this.execucoes.listarDemoradas())
+    for (const { id, nome, automacaoId, origem } of await this.execucoes.listarDemoradas())
       await this.banco.transacao(async () => {
         await this.execucoes.atualizar(id, { demorandoDesde: new Date() })
-        await this.eventos.registrar('execucao_demorando', `${nome} está demorando mais que o normal`, id)
+        // Numa fila, vários itens podem demorar juntos: um alerta basta
+        if (origem !== 'fila' || (await this.itens.podeAlertar(automacaoId)))
+          await this.eventos.registrar('execucao_demorando', `${nome} está demorando mais que o normal`, id)
         this.avisos.avisar({ recurso: 'execucoes', id })
       })
   }

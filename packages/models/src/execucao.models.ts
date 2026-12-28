@@ -30,8 +30,12 @@ export const filtroExecucoesSchema = paginacaoSchema.extend({
   automacaoId: idSchema.optional(),
   agendamentoId: idSchema.optional(),
   poolId: idSchema.optional(),
+  /** `fila` são as dos itens; `comum`, as agendadas e sob demanda. */
+  origem: z.enum(['comum', 'fila']).optional(),
 })
 export type FiltroExecucoes = z.infer<typeof filtroExecucoesSchema>
+
+export type OrigemExecucao = 'agendada' | 'manual' | 'fila'
 
 export interface Execucao {
   id: string
@@ -41,7 +45,9 @@ export interface Execucao {
   agendamento: string
   pool: string
   vm: string | null
-  origem: 'agendada' | 'manual'
+  origem: OrigemExecucao
+  /** Item que esta execução trata, quando a automação é do tipo fila. */
+  itemId: string | null
   estado: EstadoExecucao
   motivo: string | null
   previstoPara: string
@@ -125,6 +131,8 @@ export const TIPOS_EVENTO = [
   'execucao_demorando',
   'vm_offline',
   'vm_online',
+  'fila_pausada',
+  'fila_com_erros',
 ] as const
 export const tipoEventoSchema = z.enum(TIPOS_EVENTO)
 export type TipoEvento = z.infer<typeof tipoEventoSchema>
