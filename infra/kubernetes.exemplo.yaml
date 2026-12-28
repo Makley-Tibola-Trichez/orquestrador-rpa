@@ -1,0 +1,67 @@
+# Exemplo de publicação da API e do processo da fila. Troque imagem, endereços e segredos.
+# Os valores vêm de um Secret chamado "orquestrador", com as variáveis de .env.example.
+# Antes da primeira subida, crie os tópicos uma vez, com a mesma imagem: node dist/topicos.js
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orquestrador-api
+spec:
+  # Sempre uma: as conexões com as VMs ficam na memória dela
+  replicas: 1
+  # Encerra a antiga antes de subir a nova, para nunca haver duas ao mesmo tempo
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: { app: orquestrador-api }
+  template:
+    metadata:
+      labels: { app: orquestrador-api }
+    spec:
+      containers:
+        - name: api
+          image: orquestrador-api:TROCAR
+          envFrom:
+            - secretRef: { name: orquestrador }
+          ports:
+            - containerPort: 8080
+          livenessProbe:
+            httpGet: { path: /api/internal/health, port: 8080 }
+            initialDelaySeconds: 20
+          readinessProbe:
+            httpGet: { path: /api/internal/health/ready, port: 8080 }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  selector: { app: orquestrador-api }
+  ports:
+    - port: 8080
+---
+# Se este processo parar, os itens são aceitos e esperam. As agendadas e os itens já liberados continuam.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orquestrador-fila
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: orquestrador-fila }
+  template:
+    metadata:
+      labels: { app: orquestrador-fila }
+    spec:
+      containers:
+        - name: fila
+          image: orquestrador-api:TROCAR
+          command: ['node', 'dist/fila.js']
+          envFrom:
+            - secretRef: { name: orquestrador }
+          ports:
+            - containerPort: 8081
+          livenessProbe:
+            httpGet: { path: /api/internal/health, port: 8081 }
+            initialDelaySeconds: 20
+          readinessProbe:
+            httpGet: { path: /api/internal/health/ready, port: 8081 }
