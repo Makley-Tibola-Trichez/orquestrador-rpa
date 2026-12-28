@@ -1,6 +1,17 @@
 import { PageHeader, PaginationControls } from '@repo/global'
-import { type EstadoItem, ESTADOS_ITEM, type ItemFila } from '@repo/models'
-import { Alert, AlertDescription, Button, buttonVariants, SearchInput } from '@repo/shared'
+import { type EstadoItem, estadoItemSchema, ESTADOS_ITEM, type ItemFila } from '@repo/models'
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  buttonVariants,
+  SearchInput,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@repo/shared'
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { Pause, Play, Plus } from 'lucide-react'
@@ -13,6 +24,8 @@ import { consultas } from '~/lib/consultas'
 import { dataHora, ESTADOS_DO_ITEM } from '~/lib/formato'
 import { DialogItem } from './dialog-item'
 import { DialogRegistrar } from './dialog-registrar'
+
+const TODOS = 'todos'
 
 interface TelaFilaProps {
   id: string
@@ -65,10 +78,13 @@ export const TelaFila = ({ id, itemId, abrirItem }: TelaFilaProps) => {
   const pausar = useAcao((acao: 'pausar' | 'retomar') => api.post(`filas/${id}/${acao}`), {
     recursos: ['filas'],
   })
-  const filtrar = (novo: EstadoItem | undefined) => {
-    setEstado(novo)
-    setPagina(1)
-  }
+  const opcoes = [
+    { value: TODOS, label: 'Todos os estados' },
+    ...ESTADOS_ITEM.map((valor) => ({
+      value: valor,
+      label: `${ESTADOS_DO_ITEM[valor].rotulo} (${fila.contagem[valor].toLocaleString('pt-BR')})`,
+    })),
+  ]
 
   return (
     <div className="flex flex-col gap-6">
@@ -100,37 +116,39 @@ export const TelaFila = ({ id, itemId, abrirItem }: TelaFilaProps) => {
           <AlertDescription>Nenhum item novo começa: {fila.impedimento}.</AlertDescription>
         </Alert>
       ) : null}
-      <fieldset className="flex flex-wrap gap-2" aria-label="Filtrar por estado">
-        <Button
-          size="sm"
-          aria-pressed={!estado}
-          variant={estado ? 'outline' : 'secondary'}
-          onClick={() => filtrar(undefined)}
-        >
-          Todos
-        </Button>
-        {ESTADOS_ITEM.map((opcao) => (
-          <Button
-            key={opcao}
-            size="sm"
-            aria-pressed={estado === opcao}
-            variant={estado === opcao ? 'secondary' : 'outline'}
-            onClick={() => filtrar(opcao)}
+      <div className="flex flex-wrap gap-3">
+        <div className="w-56">
+          <Select
+            items={opcoes}
+            value={estado ?? TODOS}
+            onValueChange={(valor) => {
+              setEstado(estadoItemSchema.safeParse(valor).data)
+              setPagina(1)
+            }}
           >
-            {ESTADOS_DO_ITEM[opcao].rotulo}: {fila.contagem[opcao].toLocaleString('pt-BR')}
-          </Button>
-        ))}
-      </fieldset>
-      <div className="max-w-sm">
-        <SearchInput
-          aria-label="Buscar pela referência"
-          placeholder="Começo da referência"
-          value={busca}
-          onChange={(evento) => {
-            setBusca(evento.target.value)
-            setPagina(1)
-          }}
-        />
+            <SelectTrigger aria-label="Filtrar por estado">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {opcoes.map((opcao) => (
+                <SelectItem key={opcao.value} value={opcao.value}>
+                  {opcao.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="w-full max-w-sm">
+          <SearchInput
+            aria-label="Buscar pela referência"
+            placeholder="Começo da referência"
+            value={busca}
+            onChange={(evento) => {
+              setBusca(evento.target.value)
+              setPagina(1)
+            }}
+          />
+        </div>
       </div>
       <Tabela
         consulta={consulta}
