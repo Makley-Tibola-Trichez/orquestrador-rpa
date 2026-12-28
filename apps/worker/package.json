@@ -1,13 +1,14 @@
 {
   "name": "@repo/worker",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "tsx src/main.ts",
     "build": "esbuild src/main.ts src/executor.ts --bundle --platform=node --target=node22 --format=esm --outdir=dist --external:koffi --alias:@repo/models=../../packages/models/src/index.ts \"--banner:js=import{createRequire as criarRequire}from'node:module';const require=criarRequire(import.meta.url);\"",
     "start": "node dist/main.js",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@repo/models": "workspace:*",
@@ -20,6 +21,8 @@
     "@types/ws": "catalog:",
     "esbuild": "catalog:",
     "tsx": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
   }
 }

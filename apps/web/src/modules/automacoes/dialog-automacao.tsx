@@ -1,23 +1,11 @@
-import { type AutomacaoResumo, automacaoEntradaSchema } from '@repo/models'
+import type { AutomacaoResumo } from '@repo/models'
 import { FormInput, FormSelect, FormSwitch, FormTextarea } from '@repo/shared/form'
 import { useQuery } from '@tanstack/react-query'
 import { DialogFormulario } from '~/components/dialog-formulario'
 import { salvarEm } from '~/lib/api'
 import { consultas } from '~/lib/consultas'
-
-const NOVA = {
-  nome: '',
-  chave: '',
-  descricao: '',
-  areaId: '',
-  processoId: '',
-  gitlabUrl: '',
-  limite: 1,
-  tempoLimiteMin: 60,
-  retentativas: 0,
-  esperaRetentativaS: 60,
-  ativo: true,
-}
+import { automacaoFormSchema, valoresIniciais } from './automacao.form'
+import { CamposCodigo } from './campos-codigo'
 
 const opcoes = (itens: Array<{ id: string; nome: string; ativo: boolean }>, atual?: string) =>
   itens.filter((i) => i.ativo || i.id === atual).map((i) => ({ value: i.id, label: i.nome }))
@@ -29,21 +17,13 @@ export const DialogAutomacao = ({ editando, fechar }: { editando?: AutomacaoResu
   return (
     <DialogFormulario
       titulo={editando ? 'Editar automação' : 'Nova automação'}
-      schema={automacaoEntradaSchema}
-      valores={editando ?? NOVA}
+      schema={automacaoFormSchema}
+      valores={valoresIniciais(editando)}
       salvar={salvarEm('automacoes', editando?.id)}
       recursos={['automacoes', 'agendamentos', 'painel']}
       fechar={fechar}
     >
-      <FormInput name="nome" label="Nome" required className="md:col-span-3" />
-      <FormInput
-        name="chave"
-        label="Chave"
-        placeholder="conciliacao-bancaria"
-        helper='A mesma "chave" do rpa.json que está na VM.'
-        required
-        className="md:col-span-3"
-      />
+      <FormInput name="nome" label="Nome" required className="md:col-span-6" />
       <FormSelect
         name="areaId"
         label="Área"
@@ -60,8 +40,9 @@ export const DialogAutomacao = ({ editando, fechar }: { editando?: AutomacaoResu
         required
         className="md:col-span-3"
       />
-      <FormInput name="gitlabUrl" label="Link do GitLab" type="url" className="md:col-span-6" />
       <FormTextarea name="descricao" label="Descrição" className="md:col-span-6" />
+      <CamposCodigo />
+      <h3 className="font-bold md:col-span-6">Limites e repetição</h3>
       <FormInput
         name="limite"
         label="Execuções ao mesmo tempo"
@@ -91,6 +72,13 @@ export const DialogAutomacao = ({ editando, fechar }: { editando?: AutomacaoResu
         type="number"
         min={0}
         className="md:col-span-3"
+      />
+      <FormInput
+        name="codigosSemRetentativa"
+        label="Códigos de saída que não repetem"
+        placeholder="10, 20"
+        helper="Para erros de negócio, que falhariam de novo."
+        className="md:col-span-6"
       />
       <FormSwitch name="ativo" label="Ativa (os agendamentos rodam)" className="md:col-span-6" />
     </DialogFormulario>

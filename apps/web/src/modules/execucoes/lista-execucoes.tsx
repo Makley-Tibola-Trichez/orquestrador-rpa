@@ -1,21 +1,33 @@
 import { PaginationControls } from '@repo/global'
 import { type EstadoExecucao, type Execucao, estadoExecucaoSchema } from '@repo/models'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@repo/shared'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Tabs,
+  TabsList,
+  TabsTrigger,
+} from '@repo/shared'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
-import { SeloEstado } from '~/components/estado-execucao'
+import { SeloExecucao } from '~/components/estado-execucao'
 import { type Coluna, Tabela } from '~/components/tabela'
 import { consultas } from '~/lib/consultas'
-import { dataHora, entre, ESTADOS } from '~/lib/formato'
+import { dataHora, entre, ESTADOS, origemDaExecucao } from '~/lib/formato'
+import { AcaoPular } from './acao-pular'
 
 const TODOS = 'todos'
 const OPCOES = [
   { value: TODOS, label: 'Todos os estados' },
-  ...estadoExecucaoSchema.options.map((estado) => ({ value: estado, label: ESTADOS[estado].rotulo })),
+  ...estadoExecucaoSchema.options
+    .filter((estado) => estado !== 'agendada')
+    .map((estado) => ({ value: estado, label: ESTADOS[estado].rotulo })),
 ]
 
-const COLUNAS: Array<Coluna<Execucao>> = [
+const COMUNS: Array<Coluna<Execucao>> = [
   {
     titulo: 'Execução',
     celula: (e) => (
@@ -29,7 +41,7 @@ const COLUNAS: Array<Coluna<Execucao>> = [
     titulo: 'Estado',
     celula: (e) => (
       <>
-        <SeloEstado estado={e.estado} />
+        <SeloExecucao execucao={e} />
         {e.motivo ? (
           <span className="mt-1 block max-w-72 truncate text-xs text-muted-foreground" title={e.motivo}>
             {e.motivo}
@@ -39,21 +51,54 @@ const COLUNAS: Array<Coluna<Execucao>> = [
     ),
   },
   { titulo: 'Previsto para', celula: (e) => dataHora(e.previstoPara) },
+]
+const HISTORICO: Array<Coluna<Execucao>> = [
+  ...COMUNS,
   { titulo: 'Duração', celula: (e) => entre(e.iniciadaEm, e.encerradaEm) },
   { titulo: 'VM', celula: (e) => e.vm ?? '-' },
-  { titulo: 'Origem', celula: (e) => (e.origem === 'manual' ? `Manual: ${e.criadaPor}` : 'Agendada') },
+  { titulo: 'Origem', celula: origemDaExecucao },
+]
+const PROXIMAS: Array<Coluna<Execucao>> = [
+  ...COMUNS,
+  { titulo: 'Pool', celula: (e) => e.pool },
+  { titulo: 'Origem', celula: origemDaExecucao },
+  { titulo: 'Ações', className: 'text-right', celula: (e) => <AcaoPular execucao={e} size="sm" /> },
 ]
 
-/** Execuções com filtro por estado; opcionalmente só as de uma automação. */
+type Periodo = 'proximas' | 'historico'
+
+/** O que já rodou e o que está registrado para os próximos dias; opcionalmente só as de uma automação. */
 export const ListaExecucoes = ({ automacaoId }: { automacaoId?: string }) => {
+  const [periodo, setPeriodo] = useState<Periodo>('historico')
+  const proximas = periodo === 'proximas'
   const [estado, setEstado] = useState<EstadoExecucao>()
   const [pagina, setPagina] = useState(1)
   const [porPagina, setPorPagina] = useState(20)
-  const consulta = useQuery(consultas.execucoes({ automacaoId, estado, pagina, porPagina }))
+  const consulta = useQuery(
+    consultas.execucoes({
+      automacaoId,
+      periodo,
+      estado: proximas ? undefined : estado,
+      pagina,
+      porPagina,
+    }),
+  )
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="w-56">
+      <Tabs
+        value={periodo}
+        onValueChange={(valor) => {
+          setPeriodo(valor as Periodo)
+          setPagina(1)
+        }}
+      >
+        <TabsList>
+          <TabsTrigger value="historico">Em andamento e histórico</TabsTrigger>
+          <TabsTrigger value="proximas">Próximas</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      <div className={proximas ? 'hidden' : 'w-56'}>
         <Select
           items={OPCOES}
           value={estado ?? TODOS}
@@ -77,8 +122,8 @@ export const ListaExecucoes = ({ automacaoId }: { automacaoId?: string }) => {
       <Tabela
         consulta={consulta}
         itens={consulta.data?.itens}
-        colunas={COLUNAS}
-        vazio="Nenhuma execução encontrada."
+        colunas={proximas ? PROXIMAS : HISTORICO}
+        vazio={proximas ? 'Nada agendado para os próximos dias.' : 'Nenhuma execução encontrada.'}
       />
       {consulta.data && consulta.data.total > 0 ? (
         <PaginationControls

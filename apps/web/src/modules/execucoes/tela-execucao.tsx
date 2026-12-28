@@ -4,11 +4,12 @@ import { Alert, AlertDescription, Button, buttonVariants, Progress } from '@repo
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { SeloEstado } from '~/components/estado-execucao'
+import { foiPulada, SeloExecucao } from '~/components/estado-execucao'
 import { useAcao } from '~/hooks/use-acao'
 import { api } from '~/lib/api'
 import { consultas } from '~/lib/consultas'
-import { dataHora, entre, ESTADOS } from '~/lib/formato'
+import { dataHora, entre, ESTADOS, origemDaExecucao } from '~/lib/formato'
+import { AcaoPular, podePular } from './acao-pular'
 import { VisorLogs } from './visor-logs'
 
 export const TelaExecucao = ({ id }: { id: string }) => {
@@ -26,15 +27,17 @@ export const TelaExecucao = ({ id }: { id: string }) => {
     aoConcluir: (nova) => void navegar({ to: '/execucoes/$id', params: { id: nova.id } }),
   })
   const final = ehFinal(e.estado)
+  const futura = podePular(e) || foiPulada(e)
   const tentativa = e.tentativas.find((t) => t.id === escolhida) ?? e.tentativas.at(-1)
   const dados: Array<[string, string]> = [
     ['Previsto para', dataHora(e.previstoPara)],
     ['Início', dataHora(e.iniciadaEm)],
     ['Duração', entre(e.iniciadaEm, e.encerradaEm)],
     ['Pool e VM', `${e.pool} · ${e.vm ?? 'sem VM'}`],
-    ['Origem', e.origem === 'manual' ? `Manual, por ${e.criadaPor}` : 'Agendada'],
+    ['Origem', origemDaExecucao(e)],
     ['Itens tratados', e.itens?.toLocaleString('pt-BR') ?? '-'],
     ['Código de saída', String(tentativa?.codigoSaida ?? '-')],
+    ['Versão do código', tentativa?.commit?.slice(0, 8) ?? '-'],
     ['ID', e.id],
   ]
 
@@ -53,11 +56,13 @@ export const TelaExecucao = ({ id }: { id: string }) => {
             >
               Ver automação
             </Link>
-            {final ? (
+            {futura ? <AcaoPular execucao={e} /> : null}
+            {final && !futura ? (
               <Button loading={reexecutar.isPending} onClick={() => reexecutar.mutate(undefined)}>
                 Executar de novo
               </Button>
-            ) : (
+            ) : null}
+            {final || futura ? null : (
               <Button
                 variant="danger"
                 disabled={e.estado === 'cancelando'}
@@ -70,7 +75,7 @@ export const TelaExecucao = ({ id }: { id: string }) => {
         }
       />
       <div className="flex flex-wrap items-center gap-3">
-        <SeloEstado estado={e.estado} />
+        <SeloExecucao execucao={e} />
         {e.fase ? <span>Fase: {e.fase}</span> : null}
         {e.progresso !== null && !final ? (
           <div className="flex w-56 items-center gap-2">

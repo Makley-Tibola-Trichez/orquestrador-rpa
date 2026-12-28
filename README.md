@@ -1,6 +1,6 @@
 # Orquestrador de RPA
 
-Agenda, distribui e acompanha automações que rodam em VMs Windows. Não importa a linguagem da automação: a VM só precisa de um arquivo `rpa.json` que diga qual programa executar.
+Agenda, distribui e acompanha automações que rodam em VMs Windows. Não importa a linguagem da automação: o link do projeto e o comando são informados na tela, e a VM baixa e executa.
 
 | Pasta             | O que é                                                      | Porta |
 | ----------------- | ------------------------------------------------------------ | ----- |
@@ -25,18 +25,62 @@ Abra http://localhost:5180. O usuário inicial está em `.env` (`USUARIO_INICIAL
 
 ### Ligar uma VM (ou o próprio computador)
 
-Para experimentar rápido, com `pnpm dev` rodando, use `pnpm exemplo` e depois `pnpm dev:worker`. O primeiro comando cadastra um exemplo completo e configura o worker deste computador. Para fazer à mão:
+Para experimentar rápido, com `pnpm dev` rodando, use `pnpm exemplo` e depois `pnpm dev:worker`. O primeiro comando cadastra um exemplo completo e configura o worker deste computador. Para ligar outra VM:
 
-1. Na tela **Pools e VMs**, crie um pool e uma VM. Copie a credencial, que só aparece uma vez.
-2. Copie `apps/worker/.env.example` para `apps/worker/.env` e cole a credencial.
-3. Rode `pnpm dev:worker`. Sem mudar `WORKER_PASTAS`, ele encontra as automações de `exemplos/`.
-4. Cadastre uma automação com a chave `ola-powershell`, `ola-python` ou `ola-node`, crie um agendamento e execute.
+1. Na tela **Pools e VMs**, crie um pool e uma VM. A tela mostra uma única vez o conteúdo do `.env`.
+2. Na VM, instale o Node 22 e o que as automações usam: Git, `uv`, navegador.
+3. Coloque o worker na VM, cole o conteúdo no `.env` dele, rode `pnpm --filter @repo/worker build` e, na pasta `apps/worker`, `node dist/main.js`.
 
-Numa VM de verdade, rode `pnpm --filter @repo/worker build` e use `node dist/main.js`. Automação que mexe na tela precisa do worker aberto numa sessão de usuário conectada, não como serviço do Windows.
+Isso é feito uma vez por VM. Criar ou mudar uma automação não exige mexer em nenhuma delas. Automação que mexe na tela precisa do worker aberto numa sessão de usuário conectada, não como serviço do Windows.
+
+### Cadastrar uma automação
+
+Tudo fica em **Automações**, no botão de criar ou editar:
+
+| Campo            | Para que serve                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------- |
+| Origem           | Baixar do GitLab ou usar uma pasta que já está na VM                                                      |
+| Branch ou tag    | Cada execução usa a versão mais nova dela                                                                 |
+| Token de leitura | Segredo com um token do GitLab (`read_repository`), se o projeto for privado                              |
+| Subpasta         | Onde fica o programa dentro do projeto                                                                    |
+| Preparação       | PowerShell que instala dependências, como `uv sync`. Uma por vez em cada pasta. Falha sai com o código 78 |
+| Comando          | PowerShell que inicia o programa, como `uv run --no-sync python main.py`                                  |
+
+### Pular uma execução agendada
+
+Ao salvar um agendamento, as execuções dos próximos 7 dias já ficam registradas em **Execuções**, na aba **Próximas**. São pelo menos 3 e no máximo 200 por agendamento, e a lista se completa sozinha com o passar do tempo.
+
+- **Pular** vale só para aquela execução e pode ser desfeito até a hora dela. O pulo continua valendo se o agendamento for editado sem mudar esse horário.
+- Para um dia inteiro, use **Próximas e pular** no menu do agendamento. Para feriados, use o calendário.
+
+### Rodar mais de uma ao mesmo tempo
+
+Quantas cópias rodam juntas é o menor valor entre o **limite** da automação (padrão 1) e as vagas das VMs do pool (**limite por VM**). O que passa disso espera na fila e começa assim que abre vaga.
+
+- Execuções manuais usam todas as vagas do limite.
+- Execuções com horário esperam a anterior do mesmo agendamento. Para rodarem juntas, escolha **Rodar junto, até o limite da automação** no agendamento.
+- Com limite 1, a automação nunca roda duas vezes ao mesmo tempo, nem em VMs diferentes.
 
 ## Como uma automação é executada
 
-O worker lê o `rpa.json` da pasta e executa o comando sem shell. Ele não cria `venv` nem instala dependências: isso fica no `executar.ps1` da própria automação, com o `uv`, o `npm` ou o que ela usar. Antes de executar, o worker remove variáveis herdadas, como `VIRTUAL_ENV` e `PYTHONPATH`, que fariam o programa usar o ambiente errado.
+```mermaid
+sequenceDiagram
+  participant A as API
+  participant W as Worker (VM)
+  participant E as Executor
+  A->>A: agenda gera a execução e escolhe a VM
+  A->>W: oferta
+  W->>A: aceita
+  A->>W: ordem com comando, variáveis e segredos
+  W->>E: abre um processo separado
+  E->>E: baixa o código, prepara e executa
+  E-->>W: logs e resultado, em arquivos
+  W-->>A: envia, e reenvia se a conexão cair
+```
+
+O orquestrador não cria `venv` nem instala dependências por conta própria: isso é o campo Preparação. Antes de executar, o worker remove variáveis herdadas, como `VIRTUAL_ENV` e `PYTHONPATH`, que fariam o programa usar o ambiente errado.
+
+Cada versão do código fica numa pasta própria, em `dados/codigo`, e é apagada após 15 dias sem uso. Por isso o programa não deve guardar arquivos importantes ao lado do código. Se o download falhar, a execução falha: uma versão antiga nunca é usada sem avisar.
 
 O programa recebe estas variáveis:
 
@@ -50,6 +94,44 @@ O programa recebe estas variáveis:
 Código de saída 0 é sucesso. O código 78 indica falha ao preparar o ambiente. Qualquer outro é falha.
 
 Cada execução roda num processo separado do worker. Reiniciar o worker ou o servidor não interrompe a automação, e os logs são enviados depois da reconexão. No fim, os processos que sobraram, como um navegador aberto, são encerrados.
+
+## Onde mexer no código
+
+### API: um módulo do Nest por assunto
+
+Cada pasta de `apps/api/src/modules` tem as mesmas peças:
+
+| Arquivo              | Responsabilidade                                                |
+| -------------------- | --------------------------------------------------------------- |
+| `nome.module.ts`     | Liga as peças e diz o que outros módulos podem usar             |
+| `nome.controller.ts` | Recebe a chamada, valida os dados e repassa. Sem regra nenhuma  |
+| `nome.service.ts`    | Regras e ordem dos passos. Abre transações, mas não escreve SQL |
+| `nome.repository.ts` | Todas as consultas ao banco                                     |
+
+Por onde começar a ler:
+
+| Quero entender                         | Arquivo                                      |
+| -------------------------------------- | -------------------------------------------- |
+| O que roda sozinho e quando            | `modules/rotinas/rotinas.service.ts`         |
+| Como o agendamento vira execução       | `modules/agendamentos/gerador.service.ts`    |
+| Execuções registradas com antecedência | `modules/agendamentos/projecao.service.ts`   |
+| Como a VM é escolhida                  | `modules/execucoes/despacho.service.ts`      |
+| Mudanças de estado e novas tentativas  | `modules/execucoes/ciclo-de-vida.service.ts` |
+| Mensagens que chegam das VMs           | `modules/workers/mensagens.service.ts`       |
+| Cálculo de datas e dias não úteis      | `dominio/agenda.ts`                          |
+| Transações                             | `db/banco.service.ts`                        |
+
+### Worker: DDD com Clean Architecture
+
+As camadas de `apps/worker/src` só dependem das que vêm antes na tabela:
+
+| Pasta             | O que tem                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------- |
+| `dominio/`        | Regras puras: `Tentativa`, `DiarioDeLog`, montagem do script. Sem disco nem rede            |
+| `aplicacao/`      | Casos de uso, um por arquivo, e `portas.ts`, com as interfaces do que eles precisam de fora |
+| `infraestrutura/` | Implementação das portas: WebSocket, arquivos, Git, PowerShell e Windows                    |
+
+São dois programas: `main.ts` fica ligado na VM, e `executor.ts` é aberto para cada execução. Os dois só montam as peças. O passo a passo de uma execução está em `aplicacao/executar-tarefa.ts`.
 
 ## Regras que vale conhecer
 
@@ -65,7 +147,7 @@ Cada execução roda num processo separado do worker. Reiniciar o worker ou o se
 | --------------------------- | ----------------------------------------------------- |
 | `pnpm lint` e `pnpm format` | Corrigem e formatam                                   |
 | `pnpm typecheck`            | Confere os tipos                                      |
-| `pnpm test`                 | Testes das regras de agenda                           |
+| `pnpm test`                 | Testes das regras da API e do worker                  |
 | `pnpm test:e2e`             | Sobe tudo em bancos próprios e testa o ciclo completo |
 | `pnpm db:generate`          | Gera a migração depois de mudar o schema              |
 

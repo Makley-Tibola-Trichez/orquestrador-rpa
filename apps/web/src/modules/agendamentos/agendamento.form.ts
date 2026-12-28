@@ -1,7 +1,6 @@
 import { type Agendamento, agendamentoEntradaSchema, FUSO_PADRAO } from '@repo/models'
 import { z } from 'zod'
-
-export const NENHUM = 'nenhum'
+import { NENHUM } from '~/lib/opcoes'
 
 const lerObjeto = (texto: string): Record<string, unknown> | undefined => {
   try {

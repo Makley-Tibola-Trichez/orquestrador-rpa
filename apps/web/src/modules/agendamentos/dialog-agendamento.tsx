@@ -7,7 +7,8 @@ import { useFormContext, useWatch } from 'react-hook-form'
 import { DialogFormulario } from '~/components/dialog-formulario'
 import { api, salvarEm } from '~/lib/api'
 import { consultas } from '~/lib/consultas'
-import { agendamentoFormSchema, NENHUM, valoresIniciais } from './agendamento.form'
+import { NENHUM } from '~/lib/opcoes'
+import { agendamentoFormSchema, valoresIniciais } from './agendamento.form'
 import { Previa } from './previa'
 
 const TIPOS = [
@@ -52,6 +53,7 @@ const PreviaDoFormulario = () => {
     retry: false,
   })
   const fuso = leitura.data?.fuso
+  if (valores.tipo === 'manual') return null
 
   return (
     <section className="md:col-span-6">
@@ -166,6 +168,7 @@ const CamposAutomaticos = () => {
           { value: 'ignorar_nova', label: 'Não rodar a nova' },
           { value: 'enfileirar', label: 'Esperar a anterior terminar' },
           { value: 'cancelar_anterior', label: 'Cancelar a anterior' },
+          { value: 'simultanea', label: 'Rodar junto, até o limite da automação' },
         ]}
         className="md:col-span-3"
       />
@@ -207,7 +210,7 @@ export const DialogAgendamento = ({ editando, automacaoId, fechar }: DialogAgend
       schema={agendamentoFormSchema}
       valores={valoresIniciais(editando, automacaoId)}
       salvar={salvarEm('agendamentos', editando?.id)}
-      recursos={['agendamentos', 'automacoes', 'painel']}
+      recursos={['agendamentos', 'automacoes', 'execucoes', 'painel']}
       fechar={fechar}
     >
       <FormInput name="nome" label="Nome" required className="md:col-span-6" />

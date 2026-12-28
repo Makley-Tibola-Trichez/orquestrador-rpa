@@ -8,6 +8,27 @@
       "when": 1797983073597,
       "tag": "0000_inicial",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798128092529,
+      "tag": "0001_comando_na_tela",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798128093725,
+      "tag": "0002_remove_manifesto",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798133734132,
+      "tag": "0003_registro_antecipado",
+      "breakpoints": true
     }
   ]
 }

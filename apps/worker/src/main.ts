@@ -1,157 +1,72 @@
 import { hostname } from 'node:os'
-import { type Instalacao, type MensagemDoWorker, mensagemDaApiSchema, SINAL_MS } from '@repo/models'
-import { WebSocket } from 'ws'
-import { z } from 'zod'
-import { env } from './env'
-import { varrer } from './manifestos'
-import { Acompanhamento, iniciar, listarTentativas, pedirCancelamento } from './tentativas'
+import { EnviarAndamento } from './aplicacao/enviar-andamento'
+import { IniciarTentativa } from './aplicacao/iniciar-tentativa'
+import { LimparCodigo } from './aplicacao/limpar-codigo'
+import type { Registrador } from './aplicacao/portas'
+import { TentativasEmAndamento } from './aplicacao/tentativas-em-andamento'
+import { TratarMensagem } from './aplicacao/tratar-mensagem'
+import { ConexaoComServidor } from './infraestrutura/api/conexao'
+import { configuracao } from './infraestrutura/configuracao'
+import { ArmazemEmDisco } from './infraestrutura/disco/armazem-em-disco'
+import { TentativasEmDisco } from './infraestrutura/disco/tentativas-em-disco'
+import { LancadorDeProcesso } from './infraestrutura/processos/lancador'
 
-const VERSAO = '0.1.0'
-const VARREDURA_MS = 60_000
-const CICLO_MS = 300
-const tokenSchema = z.object({ access_token: z.string() })
+/*
+ * Programa que fica ligado em cada VM. Ele não executa automações: recebe ordens, abre um `executor` para
+ * cada uma e leva os logs e o resultado de volta ao servidor.
+ *
+ *   servidor ──ordem──> worker ──abre──> executor ──roda──> automação
+ *      ^                  ^                  │
+ *      └──logs e fim──────┴──lê os arquivos──┘   (dados/tentativas/<id>)
+ *
+ * As camadas, de dentro para fora:
+ *   dominio/         regras, sem disco nem rede
+ *   aplicacao/       casos de uso, que falam com o mundo por meio das interfaces de `portas.ts`
+ *   infraestrutura/  implementação dessas interfaces: disco, processos, git e WebSocket
+ *
+ * Este arquivo só liga as peças.
+ */
 
-const registrar = (mensagem: string) => console.log(`${new Date().toISOString()} ${mensagem}`)
+const VERSAO = '0.3.0'
+const ENVIO_MS = 300
+const LIMPEZA_MS = 6 * 60 * 60_000
 
-let instalacoes: Instalacao[] = varrer()
-let conexao: WebSocket | undefined
-let pronta = false
-let falhas = 0
-const tentativas = new Map(listarTentativas().map((id) => [id, new Acompanhamento(id)]))
+const registrar: Registrador = (mensagem) => console.log(`${new Date().toISOString()} ${mensagem}`)
 
-const enviar = (mensagem: MensagemDoWorker) => {
-  if (conexao?.readyState === WebSocket.OPEN) conexao.send(JSON.stringify(mensagem))
-}
+const repositorio = new TentativasEmDisco(configuracao.WORKER_DADOS)
+const servidor = new ConexaoComServidor(configuracao, registrar)
+// Retoma o que ficou em andamento antes de um reinício
+const emAndamento = new TentativasEmAndamento(repositorio)
 
-const obterToken = async () => {
-  const credencial = `${encodeURIComponent(env.WORKER_CLIENT_ID)}:${encodeURIComponent(env.WORKER_CLIENT_SECRET)}`
-  const resposta = await fetch(new URL('/token', env.AUTH_URL), {
-    method: 'POST',
-    headers: {
-      authorization: `Basic ${Buffer.from(credencial).toString('base64')}`,
-      'content-type': 'application/x-www-form-urlencoded',
-    },
-    body: 'grant_type=client_credentials&scope=worker',
-    signal: AbortSignal.timeout(10_000),
-  })
-  if (!resposta.ok) throw new Error(`credencial recusada (${resposta.status})`)
-  return tokenSchema.parse(await resposta.json()).access_token
-}
+const iniciarTentativa = new IniciarTentativa(
+  repositorio,
+  emAndamento,
+  new LancadorDeProcesso(repositorio),
+  registrar,
+)
+const tratarMensagem = new TratarMensagem(servidor, repositorio, emAndamento, iniciarTentativa, registrar)
+const enviarAndamento = new EnviarAndamento(emAndamento, servidor)
+const limparCodigo = new LimparCodigo(new ArmazemEmDisco(configuracao.WORKER_DADOS))
 
-const tratar = (texto: string) => {
-  const m = mensagemDaApiSchema.parse(JSON.parse(texto))
-  if (m.tipo === 'ola_ok') {
-    // Tudo o que não foi confirmado antes da queda é reenviado a partir da última linha gravada
-    for (const [id, ate] of Object.entries(m.sequencias)) tentativas.set(id, new Acompanhamento(id, ate))
-    pronta = true
-    falhas = 0
-    registrar(`Conectado. ${instalacoes.filter((i) => i.manifesto).length} automação(ões) nesta VM`)
-  } else if (m.tipo === 'oferta') enviar({ tipo: 'aceitar', tentativaId: m.tentativaId })
-  else if (m.tipo === 'iniciar') {
-    const { ordem } = m
-    if (tentativas.has(ordem.tentativaId)) return
-    registrar(`Iniciando ${ordem.chave} (execução ${ordem.execucaoId}, tentativa ${ordem.numero})`)
-    iniciar(
-      ordem,
-      instalacoes.find((i) => i.chave === ordem.chave),
-    )
-    tentativas.set(ordem.tentativaId, new Acompanhamento(ordem.tentativaId))
-  } else if (m.tipo === 'cancelar') pedirCancelamento(m.tentativaId)
-  else if (m.tipo === 'logs_ok') tentativas.get(m.tentativaId)?.confirmar(m.ate)
-  else {
-    tentativas.get(m.tentativaId)?.apagar()
-    tentativas.delete(m.tentativaId)
-    registrar(`Tentativa ${m.tentativaId} encerrada`)
-  }
-}
-
-const conectar = async () => {
-  try {
-    const url = new URL('/ws/worker', env.ORQUESTRADOR_URL)
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-    const socket = new WebSocket(url, {
-      headers: { authorization: `Bearer ${await obterToken()}` },
-      handshakeTimeout: 10_000,
-      maxPayload: 32 * 1024 * 1024,
-    })
-    conexao = socket
-    // Sem o ping do servidor por muito tempo, a conexão morreu sem avisar
-    let ultimoPing = Date.now()
-    const vigia = setInterval(() => {
-      if (Date.now() - ultimoPing > 75_000) socket.terminate()
-    }, 10_000)
-    socket.on('ping', () => {
-      ultimoPing = Date.now()
-    })
-    socket.on('open', () =>
-      enviar({
-        tipo: 'ola',
-        versao: VERSAO,
-        maquina: hostname(),
-        instalacoes,
-        tentativas: [...tentativas.keys()],
-      }),
-    )
-    socket.on('message', (dados) => {
-      try {
-        tratar(String(dados))
-      } catch (erro) {
-        registrar(`Mensagem não tratada: ${erro instanceof Error ? erro.message : String(erro)}`)
-      }
-    })
-    socket.on('error', (erro) => registrar(`Conexão: ${erro.message}`))
-    socket.on('close', (codigo) => {
-      clearInterval(vigia)
-      pronta = false
-      reconectar(`desconectado (${codigo})`)
-    })
-  } catch (erro) {
-    reconectar(erro instanceof Error ? erro.message : String(erro))
-  }
-}
-
-const reconectar = (motivo: string) => {
-  const espera = Math.min(30_000, 1000 * 2 ** falhas) * (0.8 + Math.random() * 0.4)
-  falhas = Math.min(falhas + 1, 5)
-  registrar(`${motivo}. Nova tentativa em ${Math.round(espera / 1000)} s`)
-  setTimeout(() => void conectar(), espera)
-}
-
-/** Envia, em ordem, o início, os logs e o fim de cada tentativa. */
-const sincronizar = () => {
-  if (!pronta) return
-  for (const tentativa of tentativas.values()) {
-    if (tentativa.aguardando) continue
-    const inicio = tentativa.inicioEnviado ? undefined : tentativa.inicio()
-    if (inicio) {
-      enviar({ tipo: 'iniciada', tentativaId: tentativa.id, pid: inicio.pid, em: inicio.em })
-      tentativa.inicioEnviado = true
+/** Um erro numa rodada é registrado e a próxima tenta de novo. */
+const repetir = (ms: number, tarefa: string, executar: () => void) =>
+  setInterval(() => {
+    try {
+      executar()
+    } catch (erro) {
+      registrar(`Falha ao ${tarefa}: ${erro instanceof Error ? erro.message : String(erro)}`)
     }
-    // O fim é lido antes dos logs: se já acabou, tudo o que falta está no arquivo
-    const encerramento = tentativa.fim()
-    const linhas = tentativa.linhas()
-    if (linhas.length > 0) enviar({ tipo: 'logs', tentativaId: tentativa.id, linhas })
-    else if (encerramento) enviar({ tipo: 'encerrada', tentativaId: tentativa.id, encerramento })
-    else continue
-    tentativa.aguardando = true
-  }
-}
+  }, ms)
 
-setInterval(() => {
-  try {
-    sincronizar()
-  } catch (erro) {
-    registrar(`Falha ao ler uma tentativa: ${erro instanceof Error ? erro.message : String(erro)}`)
-  }
-}, CICLO_MS)
-setInterval(() => pronta && enviar({ tipo: 'sinal' }), SINAL_MS)
-setInterval(() => {
-  const novas = varrer()
-  if (JSON.stringify(novas) === JSON.stringify(instalacoes)) return
-  instalacoes = novas
-  registrar('As automações desta VM mudaram')
-  if (pronta) enviar({ tipo: 'instalacoes', instalacoes })
-}, VARREDURA_MS)
+repetir(ENVIO_MS, 'enviar o andamento', () => enviarAndamento.executar())
+repetir(LIMPEZA_MS, 'limpar versões antigas', () => limparCodigo.executar())
 
-for (const { pasta, erro } of instalacoes) if (erro) registrar(`Manifesto inválido em ${pasta}: ${erro}`)
-void conectar()
+servidor.iniciar({
+  apresentar: () => ({
+    tipo: 'ola',
+    versao: VERSAO,
+    maquina: hostname(),
+    tentativas: emAndamento.ids,
+  }),
+  receber: (mensagem) => tratarMensagem.executar(mensagem),
+})

@@ -31,26 +31,79 @@ export type Pool = PoolEntrada & {
   naFila: number
 }
 
-export const automacaoEntradaSchema = z.object({
+const scriptSchema = z.string().trim().max(20_000)
+
+const camposAutomacaoSchema = z.object({
   nome: nomeSchema,
-  /** Liga o cadastro ao `rpa.json` que está na VM. */
-  chave: z
-    .string()
-    .trim()
-    .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use letras minúsculas, números e hífens')
-    .max(80),
   descricao: textoOpcionalSchema,
   areaId: idSchema,
   processoId: idSchema,
+
+  /** De onde a VM pega o código: baixa do GitLab ou usa uma pasta que já está nela. */
+  origemCodigo: z.enum(['git', 'pasta']).default('git'),
   gitlabUrl: z
-    .union([z.literal(''), z.url({ protocol: /^https?$/, error: 'Informe um link http(s)' })])
+    .union([
+      z.literal(''),
+      z
+        .url({ protocol: /^https?$/, error: 'Informe um link http(s)' })
+        .refine(
+          (link) => !/^https?:\/\/[^/]*@/i.test(link),
+          'Não coloque usuário ou token no link: use um segredo',
+        )
+        .refine((link) => !link.includes('/-/'), 'Use o link do projeto, sem a parte a partir de /-/'),
+    ])
     .default(''),
+  /** Branch ou tag. */
+  gitReferencia: z
+    .string()
+    .trim()
+    .max(200)
+    .regex(/^(?!-)[\w./-]*$/, 'Use o nome de uma branch ou tag')
+    .default('main'),
+  /** Segredo com o token de leitura do repositório; nulo quando ele é público. */
+  gitSegredoId: idSchema.nullable().default(null),
+  pastaLocal: z.string().trim().max(500).default(''),
+
+  /** Pasta do programa dentro do código; vazio é a raiz. */
+  diretorio: z
+    .string()
+    .trim()
+    .max(300)
+    .refine(
+      (pasta) => !/^([\\/]|[a-z]:)|(^|[\\/])\.\.([\\/]|$)/i.test(pasta),
+      'Use uma pasta de dentro do projeto',
+    )
+    .default(''),
+  /** PowerShell que instala o que a automação precisa. Falha aqui encerra com o código 78. */
+  preparacao: scriptSchema.default(''),
+  /** PowerShell que inicia a automação. */
+  comando: scriptSchema.min(1, 'Informe o comando que inicia a automação'),
+  /** A automação promete encerrar sozinha quando o arquivo RPA_CANCELAMENTO_ARQUIVO aparecer. */
+  cancelamentoCooperativo: z.boolean().default(false),
+  /** Mostra a janela do console. Necessário só quando o próprio programa depende dela. */
+  mostrarJanela: z.boolean().default(false),
+  /** Códigos de saída que não adianta repetir, separados por vírgula. */
+  codigosSemRetentativa: z
+    .string()
+    .trim()
+    .regex(/^(-?\d+(\s*,\s*-?\d+)*)?$/, 'Use números separados por vírgula')
+    .default(''),
+
   /** Execuções simultâneas desta automação, somando todas as VMs. */
   limite: z.coerce.number().int().min(1).max(100).default(1),
   tempoLimiteMin: z.coerce.number().int().min(1).max(10_080).default(60),
   retentativas: z.coerce.number().int().min(0).max(10).default(0),
   esperaRetentativaS: z.coerce.number().int().min(0).max(86_400).default(60),
   ativo: z.boolean().default(true),
+})
+
+export const automacaoEntradaSchema = camposAutomacaoSchema.superRefine((dados, contexto) => {
+  const exigir = (campo: 'gitlabUrl' | 'gitReferencia' | 'pastaLocal', message: string) => {
+    if (!dados[campo]) contexto.addIssue({ code: 'custom', path: [campo], message })
+  }
+  if (dados.origemCodigo === 'pasta') return exigir('pastaLocal', 'Informe a pasta')
+  exigir('gitlabUrl', 'Informe o link do projeto')
+  exigir('gitReferencia', 'Informe a branch ou a tag')
 })
 export type AutomacaoEntrada = z.infer<typeof automacaoEntradaSchema>
 
@@ -65,7 +118,8 @@ export interface AutomacaoResumo extends AutomacaoEntrada, ContadoresExecucao {
   id: string
   area: string
   processo: string
-  vmsInstaladas: number
+  /** VMs ativas nos pools em que a automação está agendada. */
+  vms: number
   agendamentosAtivos: number
   proximaEm: string | null
 }

@@ -1,7 +1,16 @@
 // Teste de ponta a ponta: sobe os três serviços compilados em bancos e portas próprios.
 // Uso: pnpm test:e2e (precisa do Postgres ligado: pnpm db:up)
-import { spawn } from 'node:child_process'
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import {
+  appendFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -108,19 +117,71 @@ const entrar = async () => {
   conferir('login volta ao destino', fim.headers.get('location')?.endsWith('/execucoes'))
 }
 
-const automacaoTeste = (chave, codigo, extra = {}) => {
-  const dir = join(pasta, 'automacoes', chave)
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(
-    join(dir, 'rpa.json'),
-    JSON.stringify({
-      versaoManifesto: 1,
-      chave,
-      comando: { executavel: 'node', argumentos: ['i.mjs'] },
-      ...extra,
-    }),
-  )
-  writeFileSync(join(dir, 'i.mjs'), codigo)
+const pastaDe = (nome) => join(pasta, 'automacoes', nome)
+const automacaoTeste = (nome, codigo) => {
+  mkdirSync(pastaDe(nome), { recursive: true })
+  writeFileSync(join(pastaDe(nome), 'i.mjs'), codigo)
+}
+
+// Servidor Git com token, no lugar do GitLab
+const TOKEN_GIT = 'token-de-leitura-do-teste'
+const git = (cwd, ...argumentos) =>
+  execFileSync(
+    'git',
+    [
+      '-c',
+      'user.name=Teste',
+      '-c',
+      'user.email=teste@exemplo.test',
+      '-c',
+      'commit.gpgsign=false',
+      ...argumentos,
+    ],
+    { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+  ).trim()
+const publicar = (texto) => {
+  writeFileSync(join(pastaDe('repositorio'), 'robo', 'i.mjs'), `console.log('${texto}')`)
+  git(pastaDe('repositorio'), 'add', '.')
+  git(pastaDe('repositorio'), 'commit', '--quiet', '-m', texto)
+  return git(pastaDe('repositorio'), 'rev-parse', 'HEAD')
+}
+const ligarGit = async () => {
+  mkdirSync(join(pastaDe('repositorio'), 'robo'), { recursive: true })
+  git(pastaDe('repositorio'), 'init', '--quiet', '--initial-branch=main')
+  const esperado = `Basic ${Buffer.from(`oauth2:${TOKEN_GIT}`).toString('base64')}`
+  const servidor = createServer((req, res) => {
+    if (req.headers.authorization !== esperado) return res.writeHead(401).end()
+    const url = new URL(req.url, 'http://localhost')
+    const cgi = spawn('git', ['http-backend'], {
+      env: {
+        ...process.env,
+        GIT_PROJECT_ROOT: pastaDe('repositorio'),
+        GIT_HTTP_EXPORT_ALL: '1',
+        GIT_PROTOCOL: req.headers['git-protocol'] ?? '',
+        REQUEST_METHOD: req.method,
+        PATH_INFO: url.pathname.replace('/robo.git', '/.git'),
+        QUERY_STRING: url.search.slice(1),
+        CONTENT_TYPE: req.headers['content-type'] ?? '',
+        HTTP_CONTENT_ENCODING: req.headers['content-encoding'] ?? '',
+      },
+    })
+    req.pipe(cgi.stdin)
+    const partes = []
+    cgi.stdout.on('data', (parte) => partes.push(parte))
+    cgi.on('close', () => {
+      const tudo = Buffer.concat(partes)
+      const corte = tudo.indexOf('\r\n\r\n')
+      for (const linha of tudo.subarray(0, corte).toString().split('\r\n')) {
+        const [nome, valor] = linha.split(': ')
+        if (nome === 'Status') res.statusCode = Number.parseInt(valor, 10)
+        else res.setHeader(nome, valor)
+      }
+      res.end(tudo.subarray(corte + 4))
+    })
+  })
+  await new Promise((ok) => servidor.listen(0, '127.0.0.1', ok))
+  servidor.unref()
+  return `http://127.0.0.1:${servidor.address().port}/robo.git`
 }
 
 const executar = async () => {
@@ -168,23 +229,24 @@ console.log('SEGREDO=' + process.env.SENHA_TESTE + ' VARIAVEL=' + process.env.UR
       ORQUESTRADOR_URL: API,
       WORKER_CLIENT_ID: vm.clientId,
       WORKER_CLIENT_SECRET: vm.clientSecret,
-      WORKER_PASTAS: `${resolve('exemplos')};${join(pasta, 'automacoes')}`,
       WORKER_DADOS: join(pasta, 'dados'),
       VIRTUAL_ENV: 'C:\\venv-alheio',
     })
   const online = () =>
     ate('worker online', async () => (await chamar('GET', 'workers')).find((w) => w.presenca === 'online'))
 
-  const criar = async (chave, extra = {}, agenda = {}) => {
+  const criar = async (nome, extra = {}, agenda = {}) => {
     const automacao = await chamar('POST', 'automacoes', {
-      nome: `${chave} ${Object.keys(extra).join('')}`,
-      chave,
+      nome,
+      origemCodigo: 'pasta',
+      pastaLocal: nome.startsWith('ola-') ? resolve('exemplos', nome) : pastaDe(nome),
+      comando: 'node i.mjs',
       areaId: area.id,
       processoId: processo.id,
       ...extra,
     })
     return chamar('POST', 'agendamentos', {
-      nome: chave,
+      nome,
       automacaoId: automacao.id,
       poolId: pool.id,
       tipo: 'manual',
@@ -208,7 +270,7 @@ console.log('SEGREDO=' + process.env.SENHA_TESTE + ' VARIAVEL=' + process.env.UR
       .map((l) => l.texto)
       .join('\n')
 
-  const ps = await criar('ola-powershell', { retentativas: 1, esperaRetentativaS: 1 })
+  const ps = await criar('ola-powershell', { comando: './main.ps1', retentativas: 1, esperaRetentativaS: 1 })
   const semVm = await rodar(ps, { passos: 2 })
   conferir('sem VM fica atrasada', (await chegar(semVm, 'atrasada')).estado === 'atrasada')
   let worker = ligarWorker()
@@ -226,8 +288,11 @@ console.log('SEGREDO=' + process.env.SENHA_TESTE + ' VARIAVEL=' + process.env.UR
   const orfao = await criar('orfao')
   await chamar('PUT', `automacoes/${orfao.automacaoId}/segredos`, { segredoIds: [segredo.id] })
   const infinita = await criar('infinita', { tempoLimiteMin: 1 })
-  const node = await criar('ola-node')
-  const python = await criar('ola-python')
+  const node = await criar('ola-node', { comando: 'node index.mjs', cancelamentoCooperativo: true })
+  const python = await criar('ola-python', {
+    preparacao: 'uv sync',
+    comando: 'uv run --no-sync python main.py',
+  })
   const [idFalha, idOrfao, idInfinita, idNode, idPython] = await Promise.all([
     rodar(ps, { passos: 1, falhar: true }),
     rodar(orfao),
@@ -275,6 +340,60 @@ console.log('SEGREDO=' + process.env.SENHA_TESTE + ' VARIAVEL=' + process.env.UR
   const cancelada = await chegar(idNode, 'cancelada', 'falhou')
   conferir('cancelamento cooperativo', (await lerLogs(cancelada)).includes('encerrando com cuidado'))
 
+  // Código baixado do Git, com token, sempre na versão mais nova
+  const gitlabUrl = await ligarGit()
+  const token = await chamar('PUT', 'segredos', { nome: 'TOKEN_GIT', valor: TOKEN_GIT })
+  const doGit = { origemCodigo: 'git', gitlabUrl, diretorio: 'robo', gitSegredoId: token.id }
+  const comGit = await criar('do-git', doGit)
+  const versao1 = publicar('primeira')
+  const execucao1 = await chegar(await rodar(comGit), 'concluida', 'falhou')
+  const logs1 = await lerLogs(execucao1)
+  conferir(
+    'baixa o código do Git com token',
+    logs1.includes('primeira') && execucao1.tentativas[0].commit === versao1,
+    `${execucao1.motivo} ${logs1}`,
+  )
+  const versao2 = publicar('segunda')
+  const [execucao2, execucao3] = await Promise.all(
+    [await rodar(comGit), await rodar(await criar('do-git-2', doGit))].map((id) =>
+      chegar(id, 'concluida', 'falhou'),
+    ),
+  )
+  conferir(
+    'usa a versão nova na execução seguinte',
+    [execucao2, execucao3].every((e) => e.estado === 'concluida' && e.tentativas[0].commit === versao2),
+    `${execucao2.motivo} ${execucao3.motivo}`,
+  )
+  const configuracoes = readdirSync(join(pasta, 'dados', 'codigo'), { recursive: true })
+    .filter((arquivo) => arquivo.endsWith(join('.git', 'config')))
+    .map((arquivo) => readFileSync(join(pasta, 'dados', 'codigo', arquivo), 'utf8'))
+  conferir(
+    'token não fica no log nem no disco',
+    configuracoes.length === 3 && ![logs1, ...configuracoes].some((texto) => texto.includes(TOKEN_GIT)),
+    String(configuracoes.length),
+  )
+  const semToken = await chegar(
+    await rodar(await criar('do-git-sem-token', { ...doGit, gitSegredoId: null })),
+    'concluida',
+    'falhou',
+  )
+  conferir('sem token a falha é clara', semToken.motivo?.includes('recusou o acesso'), semToken.motivo)
+  const semPreparo = await chegar(
+    await rodar(
+      await criar('infinita-2', {
+        pastaLocal: pastaDe('infinita'),
+        preparacao: 'node -e "process.exit(3)"',
+      }),
+    ),
+    'concluida',
+    'falhou',
+  )
+  conferir(
+    'falha na preparação sai com 78',
+    semPreparo.tentativas[0].codigoSaida === 78,
+    JSON.stringify(semPreparo.tentativas),
+  )
+
   // Reinício do worker e do servidor com uma execução em andamento
   const longa = await rodar(ps, { passos: 14 })
   await chegar(longa, 'em_execucao')
@@ -313,6 +432,22 @@ console.log('SEGREDO=' + process.env.SENHA_TESTE + ' VARIAVEL=' + process.env.UR
     calendarioId: calendario.id,
   })
   const normal = await chamar('POST', 'agendamentos', agenda)
+  // Execuções registradas com antecedência
+  const proximasDe = async (id) =>
+    (await chamar('GET', `execucoes?agendamentoId=${id}&periodo=proximas&porPagina=200`)).itens
+  const futuras = await proximasDe(normal.id)
+  conferir('salvar já registra as próximas', futuras.length === 200, String(futuras.length))
+  const alvo = futuras.find((e) => Date.parse(e.previstoPara) > Date.now() + 5000)
+  await chamar('POST', `execucoes/${alvo.id}/pular`, { motivo: 'teste' })
+  await chamar('PUT', `agendamentos/${normal.id}`, { ...agenda, prioridade: 'alta' })
+  conferir(
+    'editar o agendamento mantém a pulada',
+    (await proximasDe(normal.id)).find((e) => e.id === alvo.id)?.estado === 'ignorada',
+  )
+  const outra = (await proximasDe(normal.id)).at(-1)
+  await chamar('POST', `execucoes/${outra.id}/pular`, {})
+  await chamar('DELETE', `execucoes/${outra.id}/pular`)
+  conferir('dá para desfazer o pulo', (await obter(outra.id)).estado === 'agendada')
   const previa = await chamar('GET', `agendamentos/${noFeriado.id}/previa`)
   conferir(
     'prévia mostra o feriado',
@@ -324,9 +459,9 @@ console.log('SEGREDO=' + process.env.SENHA_TESTE + ' VARIAVEL=' + process.env.UR
       'execução agendada',
       async () => {
         const { itens } = await chamar('GET', `execucoes?agendamentoId=${id}`)
-        return itens.find((e) => ['ignorada', 'concluida', 'falhou'].includes(e.estado))
+        return itens.find((e) => e.id !== alvo.id && ['ignorada', 'concluida', 'falhou'].includes(e.estado))
       },
-      75_000,
+      135_000,
     )
   const [pulada, agendada] = await Promise.all([doAgendamento(noFeriado.id), doAgendamento(normal.id)])
   conferir(
@@ -338,6 +473,12 @@ console.log('SEGREDO=' + process.env.SENHA_TESTE + ' VARIAVEL=' + process.env.UR
     'cron dispara sozinho',
     agendada.estado === 'concluida' && agendada.origem === 'agendada',
     agendada.estado,
+  )
+  const depois = await obter(alvo.id)
+  conferir(
+    'execução pulada não roda',
+    depois.estado === 'ignorada' && depois.tentativas.length === 0,
+    depois.estado,
   )
   conferir('tempo limite encerra', (await chegar(idInfinita, 'tempo_esgotado')).estado === 'tempo_esgotado')
 

@@ -87,6 +87,35 @@ export const avaliarDia = (em: Date, fuso: string, b: Bloqueios): Avaliacao => {
   return { situacao: 'pulada', motivo: `${motivo}; sem dia útil nos próximos 60 dias` }
 }
 
+const DIAS_A_FRENTE = 7
+const MINIMO_REGISTRADAS = 3
+const MAXIMO_REGISTRADAS = 200
+const MAXIMO_AVALIADAS = 2000
+
+export interface Projecao {
+  previstoPara: Date
+  /** Horário original, quando foi adiada. */
+  adiadaDe: Date | null
+}
+
+/**
+ * Execuções que devem aparecer com antecedência na tela, para poderem ser puladas uma a uma.
+ * São as dos próximos 7 dias, com pelo menos 3 (agenda mensal) e no máximo 200 (agenda por minuto).
+ */
+export const projetar = (regra: Regra, primeira: Date | null, b: Bloqueios, agora: Date): Projecao[] => {
+  const limite = agora.getTime() + DIAS_A_FRENTE * 86_400_000
+  const projetadas: Projecao[] = []
+  let em = primeira
+  for (let n = 0; em && n < MAXIMO_AVALIADAS && projetadas.length < MAXIMO_REGISTRADAS; n += 1) {
+    if (em.getTime() > limite && projetadas.length >= MINIMO_REGISTRADAS) break
+    const avaliacao = avaliarDia(em, regra.fuso, b)
+    if (avaliacao.situacao === 'executa') projetadas.push({ previstoPara: em, adiadaDe: null })
+    if (avaliacao.situacao === 'adiada') projetadas.push({ previstoPara: avaliacao.para, adiadaDe: em })
+    em = proximaOcorrencia(regra, em)
+  }
+  return projetadas
+}
+
 const PONTUAL_MS = 60_000
 
 /** Separa as ocorrências vencidas entre as que rodam e as que se perderam (servidor fora do ar). */

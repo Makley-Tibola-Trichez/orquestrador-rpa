@@ -1,9 +1,0 @@
-{
-  "versaoManifesto": 1,
-  "chave": "ola-node",
-  "comando": {
-    "executavel": "node",
-    "argumentos": ["index.mjs"]
-  },
-  "cancelamentoCooperativo": true
-}

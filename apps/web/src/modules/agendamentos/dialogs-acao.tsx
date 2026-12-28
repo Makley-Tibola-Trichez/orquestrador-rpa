@@ -81,7 +81,32 @@ export const DialogProximas = ({ agendamento, fechar }: { agendamento: Agendamen
     recursos: ['agendamentos'],
     sucesso: 'O dia volta a rodar.',
   })
+  const pularUma = useAcao((id: string) => api.post(`execucoes/${id}/pular`, {}), {
+    recursos: ['agendamentos', 'execucoes'],
+    sucesso: 'Execução pulada.',
+  })
+  const voltarUma = useAcao((id: string) => api.delete(`execucoes/${id}/pular`), {
+    recursos: ['agendamentos', 'execucoes'],
+    sucesso: 'A execução volta a rodar.',
+  })
   const acao = (item: PreviaExecucao) => {
+    const { execucaoId } = item
+    if (execucaoId) {
+      const { rotulo, mutacao } =
+        item.situacao === 'pulada'
+          ? { rotulo: 'Desfazer', mutacao: voltarUma }
+          : { rotulo: 'Pular', mutacao: pularUma }
+      return (
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={mutacao.isPending}
+          onClick={() => mutacao.mutate(execucaoId)}
+        >
+          {rotulo}
+        </Button>
+      )
+    }
     if (item.puladaManualmente)
       return (
         <Button size="sm" variant="ghost" disabled={voltar.isPending} onClick={() => voltar.mutate(item.dia)}>
@@ -95,7 +120,7 @@ export const DialogProximas = ({ agendamento, fechar }: { agendamento: Agendamen
         variant="ghost"
         onClick={() => form.setValue('dia', item.dia, { shouldValidate: true })}
       >
-        Pular
+        Pular o dia
       </Button>
     )
   }
@@ -109,7 +134,7 @@ export const DialogProximas = ({ agendamento, fechar }: { agendamento: Agendamen
         <DialogBody className="flex flex-col gap-5">
           <Previa itens={data} fuso={agendamento.fuso} acao={acao} />
           <Form form={form} onSubmit={(dados) => pular.mutate(dados)} className="grid gap-4 md:grid-cols-6">
-            <h3 className="font-bold md:col-span-6">Pular uma data</h3>
+            <h3 className="font-bold md:col-span-6">Pular um dia inteiro</h3>
             <FormInput name="dia" label="Dia" type="date" required className="md:col-span-2" />
             <FormInput
               name="motivo"

@@ -1,6 +1,7 @@
-import type { EstadoExecucao, Instalacao, Parametros, Resultado, TipoEvento } from '@repo/models'
+import type { EstadoExecucao, Parametros, Resultado, TipoAgendamento, TipoEvento } from '@repo/models'
 import { sql } from 'drizzle-orm'
 import {
+  type AnyPgColumn,
   bigserial,
   boolean,
   date,
@@ -37,7 +38,6 @@ export const processos = pgTable('processos', {
 export const automacoes = pgTable('automacoes', {
   id: id(),
   nome: text().notNull().unique(),
-  chave: text().notNull().unique(),
   descricao: text().notNull().default(''),
   areaId: uuid()
     .notNull()
@@ -45,7 +45,17 @@ export const automacoes = pgTable('automacoes', {
   processoId: uuid()
     .notNull()
     .references(() => processos.id),
+  origemCodigo: text().$type<'git' | 'pasta'>().notNull().default('git'),
   gitlabUrl: text().notNull().default(''),
+  gitReferencia: text().notNull().default('main'),
+  gitSegredoId: uuid().references((): AnyPgColumn => segredos.id),
+  pastaLocal: text().notNull().default(''),
+  diretorio: text().notNull().default(''),
+  preparacao: text().notNull().default(''),
+  comando: text().notNull().default(''),
+  cancelamentoCooperativo: boolean().notNull().default(false),
+  mostrarJanela: boolean().notNull().default(false),
+  codigosSemRetentativa: text().notNull().default(''),
   limite: integer().notNull().default(1),
   tempoLimiteMin: integer().notNull().default(60),
   retentativas: integer().notNull().default(0),
@@ -74,8 +84,6 @@ export const workers = pgTable('workers', {
   versao: text(),
   ultimoSinalEm: instante(),
   offlineAvisado: boolean().notNull().default(true),
-  /** Manifestos encontrados na VM na última varredura. */
-  instalacoes: jsonb().$type<Instalacao[]>().notNull().default([]),
 })
 
 export const calendarios = pgTable('calendarios', {
@@ -96,14 +104,16 @@ export const agendamentos = pgTable(
     poolId: uuid()
       .notNull()
       .references(() => pools.id),
-    tipo: text().$type<'cron' | 'intervalo' | 'unica' | 'manual'>().notNull(),
+    tipo: text().$type<TipoAgendamento>().notNull(),
     cron: text().notNull().default(''),
     intervaloMin: integer().notNull().default(0),
     inicioLocal: text().notNull().default(''),
     fuso: text().notNull(),
     parametros: jsonb().$type<Parametros>().notNull().default({}),
     prioridade: text().$type<'normal' | 'alta'>().notNull().default('normal'),
-    sobreposicao: text().$type<'ignorar_nova' | 'enfileirar' | 'cancelar_anterior'>().notNull(),
+    sobreposicao: text()
+      .$type<'ignorar_nova' | 'enfileirar' | 'cancelar_anterior' | 'simultanea'>()
+      .notNull(),
     politicaPerdidas: text().$type<'so_ultima' | 'executar_todas' | 'ignorar'>().notNull(),
     toleranciaMin: integer().notNull().default(60),
     calendarioId: uuid().references(() => calendarios.id),
@@ -159,6 +169,7 @@ export const execucoes = pgTable(
     previstoPara: instante().notNull(),
     /** A partir de quando pode ser entregue a uma VM (adiamento e espera de retentativa). */
     disponivelEm: instante().notNull(),
+    /** Quando entrou na fila; nas registradas com antecedência, é atualizado na hora de rodar. */
     criadaEm: criadoEm(),
     iniciadaEm: instante(),
     encerradaEm: instante(),
@@ -174,6 +185,8 @@ export const execucoes = pgTable(
     progresso: integer(),
     itens: integer(),
     criadaPor: text(),
+    /** Horário original de uma execução adiada para o próximo dia útil. */
+    adiadaDe: instante(),
   },
   (t) => [
     uniqueIndex()
@@ -205,6 +218,8 @@ export const tentativas = pgTable(
     codigoSaida: integer(),
     resultado: text().$type<Resultado>(),
     erro: text(),
+    /** Versão do código que rodou, informada pela VM depois de baixar. */
+    commit: text(),
   },
   (t) => [
     uniqueIndex().on(t.execucaoId, t.numero),

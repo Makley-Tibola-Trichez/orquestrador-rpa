@@ -1,6 +1,7 @@
 // Cadastra um exemplo completo e configura o worker deste computador.
 // Uso: pnpm exemplo (com `pnpm dev` rodando). Só funciona num banco sem VMs cadastradas.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 process.loadEnvFile('.env')
 const { AUTH_URL, API_PORT, USUARIO_INICIAL_EMAIL, USUARIO_INICIAL_SENHA } = process.env
@@ -53,18 +54,27 @@ const pool = await chamar('POST', 'pools', { nome: 'Exemplo', descricao: 'Este c
 const vm = await chamar('POST', 'workers', { nome: 'Meu computador', poolId: pool.id })
 writeFileSync(
   ENV_WORKER,
-  readFileSync(`${ENV_WORKER}.example`, 'utf8')
-    .replace('WORKER_CLIENT_ID=', `WORKER_CLIENT_ID=${vm.clientId}`)
-    .replace('WORKER_CLIENT_SECRET=', `WORKER_CLIENT_SECRET=${vm.clientSecret}`),
+  `ORQUESTRADOR_URL=${API}
+AUTH_URL=${vm.authUrl}
+WORKER_CLIENT_ID=${vm.clientId}
+WORKER_CLIENT_SECRET=${vm.clientSecret}
+`,
 )
-for (const [chave, nome] of [
-  ['ola-powershell', 'Olá em PowerShell'],
-  ['ola-python', 'Olá em Python'],
-  ['ola-node', 'Olá em Node'],
-]) {
+const EXEMPLOS = [
+  { nome: 'Olá em PowerShell', pasta: 'ola-powershell', comando: './main.ps1' },
+  {
+    nome: 'Olá em Python',
+    pasta: 'ola-python',
+    preparacao: 'uv sync',
+    comando: 'uv run --no-sync python main.py',
+  },
+  { nome: 'Olá em Node', pasta: 'ola-node', comando: 'node index.mjs', cancelamentoCooperativo: true },
+]
+for (const { pasta, ...dados } of EXEMPLOS) {
   const automacao = await chamar('POST', 'automacoes', {
-    nome,
-    chave,
+    ...dados,
+    origemCodigo: 'pasta',
+    pastaLocal: resolve('exemplos', pasta),
     areaId: area.id,
     processoId: processo.id,
   })
