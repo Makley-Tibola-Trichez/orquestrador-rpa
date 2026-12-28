@@ -1,0 +1,14 @@
+# Só o código entra na imagem: nada de dependências, builds, dados ou segredos locais
+**/node_modules
+**/dist
+**/.turbo
+**/.tanstack
+**/.env
+**/.env.*
+**/dados
+**/.venv
+**/*.log
+.git
+.claude
+exemplos
+testes
