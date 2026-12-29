@@ -43,7 +43,15 @@ class GuardaAdmin implements CanActivate {
 }
 
 const publico = { id: usuarios.id, nome: usuarios.nome, email: usuarios.email, ativo: usuarios.ativo }
-const clienteSchema = z.object({ nome: z.string().min(1).max(120) })
+const clienteSchema = z.object({
+  nome: z.string().min(1).max(120),
+  tipo: z.enum(['worker', 'integracao']).default('worker'),
+})
+/** Cada tipo de cliente só consegue pedir o próprio escopo. */
+const TIPOS_DE_CLIENTE = {
+  worker: { prefixo: 'vm', escopo: 'worker' },
+  integracao: { prefixo: 'int', escopo: 'itens:registrar' },
+}
 
 /** Administração, usada só pela API do orquestrador com o próprio Client Credentials. */
 @Controller('admin')
@@ -86,12 +94,13 @@ export class AdminController {
   }
 
   @Post('clientes')
-  async criarCliente(@Body(zod(clienteSchema)) { nome }: z.infer<typeof clienteSchema>) {
+  async criarCliente(@Body(zod(clienteSchema)) { nome, tipo }: z.infer<typeof clienteSchema>) {
     const clientSecret = tokenAleatorio()
-    const clientId = `vm-${crypto.randomUUID()}`
+    const { prefixo, escopo } = TIPOS_DE_CLIENTE[tipo]
+    const clientId = `${prefixo}-${crypto.randomUUID()}`
     await db
       .insert(clientes)
-      .values({ id: clientId, nome, segredoHash: sha256(clientSecret), escopos: ['worker'] })
+      .values({ id: clientId, nome, segredoHash: sha256(clientSecret), escopos: [escopo] })
     return { clientId, clientSecret }
   }
 

@@ -18,7 +18,7 @@ export class AgendamentosRepository {
       .from(agendamentos)
       .innerJoin(automacoes, eq(automacoes.id, agendamentos.automacaoId))
       .innerJoin(pools, eq(pools.id, agendamentos.poolId))
-      .where(isNull(agendamentos.arquivadoEm))
+      .where(and(isNull(agendamentos.arquivadoEm), eq(agendamentos.tecnico, false)))
       .orderBy(automacoes.nome, agendamentos.nome)
   }
 
@@ -44,6 +44,16 @@ export class AgendamentosRepository {
         ),
       )
     return linhas.map(({ id }) => id)
+  }
+
+  async tipoDaAutomacao(id: string) {
+    const [automacao] = await this.banco.conexao
+      .select({ tipo: automacoes.tipo })
+      .from(automacoes)
+      .where(eq(automacoes.id, id))
+      // Impede que o tipo mude enquanto o agendamento é gravado
+      .for('share')
+    return automacao?.tipo
   }
 
   async automacaoAtiva(id: string) {

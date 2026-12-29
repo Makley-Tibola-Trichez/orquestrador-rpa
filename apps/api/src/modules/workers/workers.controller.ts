@@ -1,5 +1,10 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Post, Put } from '@nestjs/common'
-import { type WorkerEntrada, workerEntradaSchema } from '@repo/models'
+import {
+  type VariaveisDaVm,
+  variaveisDaVmSchema,
+  type WorkerEntrada,
+  workerEntradaSchema,
+} from '@repo/models'
 import { zod } from '@repo/servidor'
 import { Id } from '../../comum/id'
 import { Pessoa, type SessaoAtiva } from '../sessao/sessao.guard'
@@ -22,6 +27,21 @@ export class WorkersController {
   @Put(':id')
   alterar(@Id() id: string, @Body(zod(workerEntradaSchema)) dados: WorkerEntrada) {
     return this.servico.alterar(id, dados)
+  }
+
+  @Get(':id/variaveis')
+  variaveis(@Id() id: string) {
+    return this.servico.listarVariaveis(id)
+  }
+
+  @Put(':id/variaveis')
+  @HttpCode(204)
+  gravarVariaveis(
+    @Id() id: string,
+    @Body(zod(variaveisDaVmSchema)) dados: VariaveisDaVm,
+    @Pessoa() p: SessaoAtiva,
+  ) {
+    return this.servico.gravarVariaveis(id, dados, p.email)
   }
 
   @Post(':id/segredo')

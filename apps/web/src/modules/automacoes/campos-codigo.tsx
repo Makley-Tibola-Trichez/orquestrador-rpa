@@ -1,10 +1,11 @@
-import { Button } from '@repo/shared'
+import { Alert, AlertDescription, Button } from '@repo/shared'
 import { FormInput, FormRadioGroup, FormSelect, FormSwitch, FormTextarea } from '@repo/shared/form'
 import { useQuery } from '@tanstack/react-query'
 import { useFormContext, useWatch } from 'react-hook-form'
 import { consultas } from '~/lib/consultas'
 import { NENHUM } from '~/lib/opcoes'
-import { MODELOS } from './automacao.form'
+import { MODELOS, usaItemJson } from './automacao.form'
+import { useTipo } from './campos-tipo'
 
 const ORIGENS = [
   { value: 'git', label: 'Baixar do GitLab' },
@@ -15,10 +16,13 @@ const ORIGENS = [
 export const CamposCodigo = () => {
   const { setValue } = useFormContext()
   const origem: unknown = useWatch({ name: 'origemCodigo' })
+  const fila = useTipo() === 'fila'
+  const comando: unknown = useWatch({ name: 'comando' })
   const { data: segredos = [] } = useQuery(consultas.segredos)
   const usarModelo = (modelo: (typeof MODELOS)[number]) => {
     setValue('preparacao', modelo.preparacao, { shouldDirty: true })
-    setValue('comando', modelo.comando, { shouldDirty: true, shouldValidate: true })
+    const completo = fila ? `${modelo.comando} $ItemJson` : modelo.comando
+    setValue('comando', completo, { shouldDirty: true, shouldValidate: true })
   }
 
   return (
@@ -102,11 +106,23 @@ export const CamposCodigo = () => {
       <FormTextarea
         name="comando"
         label="Comando (PowerShell)"
-        helper="Terminar com código 0 é sucesso; qualquer outro é falha."
+        helper={
+          fila
+            ? '$ItemJson vira um argumento com os dados do item em JSON. Terminar com código 0 é sucesso; qualquer outro é falha.'
+            : 'Terminar com código 0 é sucesso; qualquer outro é falha.'
+        }
         spellCheck={false}
         required
         className="md:col-span-6 [&_textarea]:font-mono"
       />
+      {fila && comando && !usaItemJson(comando) ? (
+        <Alert variant="info" className="md:col-span-6">
+          <AlertDescription>
+            Sem $ItemJson no comando, os dados do item chegam só no arquivo indicado por
+            RPA_PARAMETROS_ARQUIVO.
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <FormSwitch
         name="cancelamentoCooperativo"
         label="Encerra sozinha ao ser cancelada"

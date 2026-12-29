@@ -27,6 +27,12 @@ const OPCOES = [
     .map((estado) => ({ value: estado, label: ESTADOS[estado].rotulo })),
 ]
 
+const ORIGENS = [
+  { value: TODOS, label: 'Todas as origens' },
+  { value: 'comum', label: 'Agendadas e sob demanda' },
+  { value: 'fila', label: 'Itens de fila' },
+]
+
 const COMUNS: Array<Coluna<Execucao>> = [
   {
     titulo: 'Execução',
@@ -72,6 +78,7 @@ export const ListaExecucoes = ({ automacaoId }: { automacaoId?: string }) => {
   const [periodo, setPeriodo] = useState<Periodo>('historico')
   const proximas = periodo === 'proximas'
   const [estado, setEstado] = useState<EstadoExecucao>()
+  const [origem, setOrigem] = useState(TODOS)
   const [pagina, setPagina] = useState(1)
   const [porPagina, setPorPagina] = useState(20)
   const consulta = useQuery(
@@ -79,6 +86,7 @@ export const ListaExecucoes = ({ automacaoId }: { automacaoId?: string }) => {
       automacaoId,
       periodo,
       estado: proximas ? undefined : estado,
+      origem: proximas || origem === TODOS ? undefined : origem,
       pagina,
       porPagina,
     }),
@@ -98,7 +106,7 @@ export const ListaExecucoes = ({ automacaoId }: { automacaoId?: string }) => {
           <TabsTrigger value="proximas">Próximas</TabsTrigger>
         </TabsList>
       </Tabs>
-      <div className={proximas ? 'hidden' : 'w-56'}>
+      <div className={proximas ? 'hidden' : 'flex flex-wrap gap-3 [&>*]:w-56'}>
         <Select
           items={OPCOES}
           value={estado ?? TODOS}
@@ -118,6 +126,27 @@ export const ListaExecucoes = ({ automacaoId }: { automacaoId?: string }) => {
             ))}
           </SelectContent>
         </Select>
+        {automacaoId ? null : (
+          <Select
+            items={ORIGENS}
+            value={origem}
+            onValueChange={(valor) => {
+              setOrigem(String(valor))
+              setPagina(1)
+            }}
+          >
+            <SelectTrigger aria-label="Filtrar por origem">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {ORIGENS.map((opcao) => (
+                <SelectItem key={opcao.value} value={opcao.value}>
+                  {opcao.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
       </div>
       <Tabela
         consulta={consulta}

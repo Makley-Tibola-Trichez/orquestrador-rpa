@@ -50,6 +50,8 @@ export class FiltroErros implements ExceptionFilter {
     if (erro instanceof ErroApi) return [erro.getStatus(), erro.getResponse() as ApiErro]
     if (erro instanceof HttpException)
       return [erro.getStatus(), { error: { code: 'http', message: erro.message } }]
+    if (typeof erro === 'object' && erro !== null && 'type' in erro && erro.type === 'entity.too.large')
+      return [413, { error: { code: 'pedido_grande', message: 'O pedido passa do tamanho aceito.' } }]
     const codigo = codigoPg(erro)
     if (codigo === '23505')
       return [409, { error: { code: 'duplicado', message: 'Já existe um registro com esses dados.' } }]

@@ -217,7 +217,7 @@ export const DialogAgendamento = ({ editando, automacaoId, fechar }: DialogAgend
       <FormSelect
         name="automacaoId"
         label="Automação"
-        options={automacoes.map((a) => ({ value: a.id, label: a.nome }))}
+        options={automacoes.filter((a) => a.tipo === 'agendada').map((a) => ({ value: a.id, label: a.nome }))}
         placeholder="Escolha"
         disabled={Boolean(automacaoId ?? editando)}
         required
@@ -240,13 +240,13 @@ export const DialogAgendamento = ({ editando, automacaoId, fechar }: DialogAgend
       />
       <CamposDoTipo />
       <CamposAutomaticos />
-      <FormSelect
+      <FormInput
         name="prioridade"
-        label="Prioridade na fila"
-        options={[
-          { value: 'normal', label: 'Normal' },
-          { value: 'alta', label: 'Alta' },
-        ]}
+        label="Prioridade"
+        type="number"
+        min={-100}
+        max={100}
+        helper="De -100 a 100. Com as VMs ocupadas, a maior sai primeiro."
         className="md:col-span-3"
       />
       <FormTextarea

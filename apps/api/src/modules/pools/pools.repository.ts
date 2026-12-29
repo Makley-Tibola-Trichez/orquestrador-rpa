@@ -12,6 +12,7 @@ export class PoolsRepository {
   async listar() {
     const { rows } = await this.banco.conexao.execute(sql`
       select p.id, p.nome, p.descricao, p.limite_por_vm as "limitePorVm", p.pausado,
+        p.limite_fila_por_vm as "limiteFilaPorVm",
         (select count(*)::int from workers w where w.pool_id = p.id and w.ativo) as vms,
         (select count(*)::int from workers w where w.pool_id = p.id and w.ativo
           and w.ultimo_sinal_em > now() - interval '35 seconds') as "vmsOnline",

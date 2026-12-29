@@ -1,4 +1,4 @@
-import type { EstadoExecucao, Execucao, TipoEvento } from '@repo/models'
+import type { EstadoExecucao, EstadoItem, Execucao, TipoAutomacao, TipoEvento } from '@repo/models'
 
 const formatador = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 const formatadorHora = new Intl.DateTimeFormat('pt-BR', { timeStyle: 'medium' })
@@ -31,6 +31,7 @@ export const entre = (inicio: string | null, fim: string | null) =>
 
 /** Quem ou o que criou a execução. */
 export const origemDaExecucao = (e: Execucao) => {
+  if (e.origem === 'fila') return 'Item de fila'
   if (e.origem === 'manual') return `Manual: ${e.criadaPor}`
   return e.adiadaDe ? `Adiada de ${dataHora(e.adiadaDe)}` : 'Agendada'
 }
@@ -52,6 +53,22 @@ export const ESTADOS: Record<EstadoExecucao, { rotulo: string; variante: Variant
   ignorada: { rotulo: 'Não rodou', variante: 'tagMuted' },
 }
 
+export const ESTADOS_DO_ITEM: Record<EstadoItem, { rotulo: string; variante: Variante }> = {
+  recebido: { rotulo: 'Recebido', variante: 'tagMuted' },
+  disponivel: { rotulo: 'Esperando vaga', variante: 'tag' },
+  em_andamento: { rotulo: 'Em andamento', variante: 'tag' },
+  em_revisao: { rotulo: 'Em revisão', variante: 'tagWarning' },
+  falhou: { rotulo: 'Falhou', variante: 'tagDestructive' },
+  concluido: { rotulo: 'Concluído', variante: 'tagSuccess' },
+  cancelado: { rotulo: 'Cancelado', variante: 'tagMuted' },
+}
+
+export const TIPOS: Record<TipoAutomacao, string> = {
+  execucao: 'Execução',
+  agendada: 'Agendada',
+  fila: 'Fila',
+}
+
 export const EVENTOS: Record<TipoEvento, string> = {
   execucao_falhou: 'Execução falhou',
   execucao_interrompida: 'Execução interrompida',
@@ -59,4 +76,6 @@ export const EVENTOS: Record<TipoEvento, string> = {
   execucao_demorando: 'Execução demorando',
   vm_offline: 'VM offline',
   vm_online: 'VM voltou',
+  fila_pausada: 'Fila pausada',
+  fila_com_erros: 'Fila com erros',
 }

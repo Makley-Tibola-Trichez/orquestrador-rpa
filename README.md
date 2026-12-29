@@ -11,6 +11,8 @@ Agenda, distribui e acompanha automações que rodam em VMs Windows. Não import
 | `packages/models` | Contratos entre as partes (Zod)                                | -            |
 | `testes`          | Testes de ponta a ponta e automações de exemplo com Playwright | -            |
 
+As automações do tipo Fila usam também o **Kafka** e um segundo processo da API, o `fila`. Sem eles, o resto funciona igual.
+
 São dois bancos: o **Postgres** guarda cadastros, agenda e estado das execuções, e o **MongoDB** guarda só o log das execuções, que é volumoso e apagado sozinho após 30 dias.
 
 ### Login atrás do gateway
@@ -30,12 +32,30 @@ docker run --rm -p 5180:8080 -e API_URL=http://host.docker.internal:8080 orquest
 
 `API_URL` é o endereço da API dentro da rede (padrão `http://api:8080`). Na API, `WEB_URL` precisa ser o endereço que as pessoas abrem no navegador.
 
+### API em produção
+
+Uma imagem serve para a API e para o processo da fila. Só muda o comando:
+
+```powershell
+docker build -f apps/api/Dockerfile -t orquestrador-api .
+```
+
+| Comando                | O que faz                                                   |
+| ---------------------- | ----------------------------------------------------------- |
+| `node dist/main.js`    | API (padrão da imagem)                                      |
+| `node dist/fila.js`    | Leva os itens registrados até o Kafka e os libera na volta  |
+| `node dist/topicos.js` | Cria os tópicos. Rodar uma vez, com permissão para criá-los |
+
+[infra/kubernetes.exemplo.yaml](infra/kubernetes.exemplo.yaml) mostra os dois Deployments. A API tem sempre uma réplica, com estratégia `Recreate`.
+
 ### Sondas do Kubernetes
 
 | Caminho                          | Sonda            | O que confere                                                      |
 | -------------------------------- | ---------------- | ------------------------------------------------------------------ |
 | `GET /api/internal/health`       | `livenessProbe`  | A API responde                                                     |
 | `GET /api/internal/health/ready` | `readinessProbe` | A API e o Postgres respondem. Informa também se o MongoDB responde |
+
+O processo da fila tem os mesmos caminhos na porta `FILA_PORT` (padrão 8081).
 
 Se o MongoDB cair, as telas continuam funcionando e as automações em andamento não param. As VMs guardam o log e o resultado, e enviam quando ele voltar.
 
@@ -75,6 +95,16 @@ Tudo fica em **Automações**, no botão de criar ou editar:
 | Preparação       | PowerShell que instala dependências, como `uv sync`. Uma por vez em cada pasta. Falha sai com o código 78 |
 | Comando          | PowerShell que inicia o programa, como `uv run --no-sync python main.py`                                  |
 
+O campo **Como é disparada** define o tipo:
+
+| Tipo     | Quando roda                               | Pool e prioridade |
+| -------- | ----------------------------------------- | ----------------- |
+| Execução | Quando alguém clica em Executar           | Na automação      |
+| Agendada | Nos horários dos agendamentos dela        | No agendamento    |
+| Fila     | Uma vez para cada item registrado na fila | Na automação      |
+
+Para sair de Agendada, exclua antes os agendamentos. De ou para Fila, só enquanto a automação não tem histórico.
+
 ### Pular uma execução agendada
 
 Ao salvar um agendamento, as execuções dos próximos 7 dias já ficam registradas em **Execuções**, na aba **Próximas**. São pelo menos 3 e no máximo 200 por agendamento, e a lista se completa sozinha com o passar do tempo.
@@ -89,6 +119,98 @@ Quantas cópias rodam juntas é o menor valor entre o **limite** da automação 
 - Execuções manuais usam todas as vagas do limite.
 - Execuções com horário esperam a anterior do mesmo agendamento. Para rodarem juntas, escolha **Rodar junto, até o limite da automação** no agendamento.
 - Com limite 1, a automação nunca roda duas vezes ao mesmo tempo, nem em VMs diferentes.
+
+Tudo isso vale também para o tipo Execução. As filas têm vagas próprias, descritas abaixo.
+
+### Prioridade
+
+É um número de -100 a 100, com padrão 0. Só faz diferença quando não há vaga livre: a maior pega a próxima. Nunca interrompe o que já está rodando.
+
+### Variáveis de ambiente por VM
+
+Em **Pools e VMs**, no menu da VM, **Variáveis de ambiente** define valores que só ela entrega aos programas, um a um ou colando linhas `NOME=valor`. Se o nome se repete, vale a última desta ordem: Windows da VM, variáveis globais, variáveis da VM, segredos da automação, variáveis `RPA_`.
+
+## Filas
+
+Para experimentar no computador, com `pnpm dev` rodando:
+
+```powershell
+pnpm fila:up
+```
+
+```powershell
+pnpm dev:fila
+```
+
+O primeiro sobe o Kafka e cria os tópicos. O segundo deixa o processo da fila ligado.
+
+1. No pool, preencha **Itens de fila por VM**. Com 0, o pool não atende filas.
+2. Crie uma automação do tipo **Fila** e, se quiser, marque só algumas VMs do pool.
+3. Registre itens na tela **Filas** ou pela API.
+
+### Quantos itens rodam juntos
+
+**Itens de fila por VM** soma todas as filas naquela VM. Com 10 itens, 2 VMs e o valor 5, rodam 5 em cada uma, e o 11º espera. O limite da automação é opcional e soma todas as VMs.
+
+Essas vagas são separadas das agendadas: um tipo nunca ocupa a vaga do outro. As cotas não separam CPU, memória nem a tela do Windows, então automação pesada ou que usa a tela pede um pool próprio.
+
+### Dados do item
+
+`dados` aceita qualquer objeto JSON de até 64 KB. O programa recebe os mesmos dados de duas formas:
+
+- **Como argumento:** `$ItemJson` no comando vira um único argumento, como em `uv run --no-sync python main.py $ItemJson`. No programa, `json.loads(sys.argv[1])` ou `JSON.parse(process.argv[2])`. O argumento montado pode ter até 8.000 caracteres; acima disso o registro é recusado.
+- **Em arquivo, sempre:** `RPA_PARAMETROS_ARQUIVO` traz os dados no campo `item`.
+
+Argumentos aparecem no Gerenciador de Tarefas da VM. Para dado pessoal, use o arquivo. Senhas ficam em Segredos.
+
+### Registrar itens por outro sistema
+
+Em **Integrações**, cadastre o sistema e marque as filas dele. A tela mostra a credencial uma única vez, com um exemplo pronto. O sistema usa duas rotas, que precisam estar liberadas no gateway:
+
+| Rota                        | Uso                                                    |
+| --------------------------- | ------------------------------------------------------ |
+| `POST /auth/token`          | Troca a credencial por um token de 10 minutos          |
+| `POST /api/filas/:id/itens` | Registra 1 item, ou de 1 a 500 em `{ "itens": [...] }` |
+
+A `referencia` identifica o item. Registrar a mesma de novo devolve o item que já existe, mesmo concluído.
+
+### Quando algo dá errado
+
+| Situação                                  | O que acontece com o item                                                |
+| ----------------------------------------- | ------------------------------------------------------------------------ |
+| O programa termina com erro               | Repete conforme o cadastro e depois fica em **Falhou**                   |
+| A VM cai, o tempo acaba ou alguém cancela | Vai para **Em revisão**, pois a ação pode já ter sido feita              |
+| Cinco falhas seguidas                     | A fila pausa e gera um alerta. Corrija a causa e retome na tela          |
+| O Kafka ou o processo da fila para        | O item é aceito e espera em **Recebido**. O que já estava liberado segue |
+
+### Tudo conecta, mas a fila não anda
+
+O estado em que o item para mostra onde está o problema:
+
+| Item parado em     | Confira                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ |
+| **Recebido**       | O processo da fila está ligado, usa o mesmo `DATABASE_URL` da API e o log dele diz "Recebendo itens"         |
+| **Esperando vaga** | O aviso na tela da fila: pool sem **Itens de fila por VM**, VM offline, fila pausada ou automação desativada |
+| **Falhou**         | O log da execução, aberto pelo item                                                                          |
+
+O usuário do Kafka precisa destas permissões. Faltando a do grupo, tudo conecta e nada é recebido:
+
+| Recurso                                         | Operações                   |
+| ----------------------------------------------- | --------------------------- |
+| Tópicos `rpa.fila.itens.v1` e `rpa.fila.dlq.v1` | `DESCRIBE`, `READ`, `WRITE` |
+| Grupo `orquestrador-fila`                       | `READ`                      |
+
+Para criar os tópicos com `node dist/topicos.js`, precisa também de `CREATE`. Cada ambiente que divide o mesmo Kafka precisa do próprio `KAFKA_PREFIXO_TOPICOS`.
+
+Para itens em revisão, confira no sistema de destino: se a ação foi feita, marque como concluído; se não, reabra. A opção **Repetir sozinha se a VM cair ou o tempo acabar** dispensa a revisão, mas só deve ser ligada se a automação confere, antes de agir, se o item já foi feito.
+
+Os dados são apagados 30 dias depois do fim do item. A referência e o histórico ficam.
+
+### Migrar uma automação que tem fila própria
+
+Uma de cada vez: duplique o cadastro como Fila, registre poucos itens, confira, esvazie a fila antiga e só então desligue a automação original. As que já existem continuam como Agendada, sem mudança.
+
+Para voltar atrás, pause as filas, espere os itens em andamento e zere **Itens de fila por VM**. Uma versão antiga da API só pode voltar sem execuções de fila abertas.
 
 ## Como uma automação é executada
 
@@ -119,6 +241,8 @@ O programa recebe estas variáveis:
 | `RPA_TENTATIVA_ID`, `RPA_TENTATIVA_NUMERO` | Tentativa atual                                   |
 | `RPA_PARAMETROS_ARQUIVO`                   | Arquivo JSON com os parâmetros                    |
 | `RPA_CANCELAMENTO_ARQUIVO`                 | Arquivo que passa a existir quando alguém cancela |
+
+Nas filas há também `RPA_ITEM_ID` e `RPA_ITEM_REFERENCIA`.
 
 Código de saída 0 é sucesso. O código 78 indica falha ao preparar o ambiente. Qualquer outro é falha.
 
@@ -160,6 +284,9 @@ Por onde começar a ler:
 | Execuções registradas com antecedência | `modules/agendamentos/projecao.service.ts`   |
 | Como a VM é escolhida                  | `modules/execucoes/despacho.service.ts`      |
 | Mudanças de estado e novas tentativas  | `modules/execucoes/ciclo-de-vida.service.ts` |
+| Como um item de fila chega à VM        | `modules/execucoes/despacho-fila.service.ts` |
+| Estados do item e decisões sobre ele   | `modules/filas/itens.service.ts`             |
+| Publicação e leitura no Kafka          | `fila/`, iniciado por `fila.ts`              |
 | Gateway do login                       | `modules/autenticacao/gateway.ts`            |
 | Onde o log é gravado                   | `modules/execucoes/logs.repository.ts`       |
 | Mensagens que chegam das VMs           | `modules/workers/mensagens.service.ts`       |
@@ -192,8 +319,9 @@ São dois programas: `main.ts` fica ligado na VM, e `executor.ts` é aberto para
 | --------------------------- | ----------------------------------------------------- |
 | `pnpm lint` e `pnpm format` | Corrigem e formatam                                   |
 | `pnpm typecheck`            | Confere os tipos                                      |
-| `pnpm test`                 | Testes das regras da API e do worker                  |
+| `pnpm test`                 | Testes das regras da API, worker e tela               |
 | `pnpm test:e2e`             | Sobe tudo em bancos próprios e testa o ciclo completo |
+| `pnpm test:fila`            | Filas: limites, prioridade, quedas e integrações      |
 | `pnpm test:automacoes`      | Automações com Playwright: busca, concorrência e erro |
 | `pnpm db:generate`          | Gera a migração depois de mudar o schema              |
 
@@ -203,4 +331,5 @@ São dois programas: `main.ts` fica ligado na VM, e `executor.ts` é aberto para
 - Publicar com HTTPS.
 - Substituir ou reforçar o serviço de login, que hoje não tem recuperação de senha nem segundo fator.
 - Fazer backup do Postgres e guardar a `CHAVE_CIFRA` separada dele.
+- Para usar filas, definir `KAFKA_BROKERS` e, se o Kafka exigir, `KAFKA_TLS` e os dados de SASL. Em produção, `KAFKA_REPLICAS` costuma ser 3.
 - Usar um MongoDB com usuário e senha. O do `compose.yaml` é aberto e só aceita conexões do próprio computador.

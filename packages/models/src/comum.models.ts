@@ -34,6 +34,9 @@ export const fusoSchema = z.string().refine((fuso) => {
 }, 'Fuso inválido')
 
 export const FUSO_PADRAO = 'America/Sao_Paulo'
+/** Quem pega a próxima vaga quando todas estão ocupadas: o maior número sai primeiro. */
+export const prioridadeSchema = z.coerce.number().int().min(-100).max(100).default(0)
+
 /** Parâmetros livres entregues à automação em um arquivo JSON. */
 export const parametrosSchema = z.record(z.string(), z.unknown())
 export type Parametros = z.infer<typeof parametrosSchema>

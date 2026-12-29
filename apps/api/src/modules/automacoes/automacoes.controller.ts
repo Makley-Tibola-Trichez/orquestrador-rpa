@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Post, Put } from '@nestjs/common'
-import { type AutomacaoEntrada, automacaoEntradaSchema, idSchema } from '@repo/models'
+import { type AutomacaoEntrada, automacaoEntradaSchema, executarSchema, idSchema } from '@repo/models'
 import { zod } from '@repo/servidor'
 import { z } from 'zod'
 import { Id } from '../../comum/id'
@@ -34,6 +34,15 @@ export class AutomacoesController {
     @Pessoa() p: SessaoAtiva,
   ) {
     return this.servico.alterar(id, dados, p.email)
+  }
+
+  @Post(':id/executar')
+  executar(
+    @Id() id: string,
+    @Body(zod(executarSchema)) { parametros }: z.infer<typeof executarSchema>,
+    @Pessoa() p: SessaoAtiva,
+  ) {
+    return this.servico.executar(id, parametros, p.email)
   }
 
   @Delete(':id')

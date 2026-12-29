@@ -33,7 +33,7 @@ export const ate = async (descricao, condicao, ms = 30_000) => {
 }
 
 /** Bancos, portas e pasta próprios: não toca nos dados de desenvolvimento nem em outro teste em andamento. */
-export const prepararAmbiente = ({ nome, porta }) => {
+export const prepararAmbiente = ({ nome, porta, extras = {} }) => {
   const pasta = mkdtempSync(join(tmpdir(), `orquestrador-${nome}-`))
   const arquivoLog = join(pasta, 'servicos.log')
   const API = `http://localhost:${porta}`
@@ -46,6 +46,7 @@ export const prepararAmbiente = ({ nome, porta }) => {
     DATABASE_URL: comBanco(process.env.DATABASE_URL, BANCOS[0]),
     AUTH_DATABASE_URL: comBanco(process.env.AUTH_DATABASE_URL, BANCOS[1]),
     MONGO_URL: comBanco(process.env.MONGO_URL, BANCOS[0]),
+    ...extras,
   }
 
   // ---- Bancos e processos
@@ -64,8 +65,8 @@ export const prepararAmbiente = ({ nome, porta }) => {
   }
 
   const abertos = new Set()
-  const subir = (app, extra = {}) => {
-    const processo = spawn(process.execPath, ['dist/main.js'], {
+  const subir = (app, extra = {}, programa = 'main') => {
+    const processo = spawn(process.execPath, [`dist/${programa}.js`], {
       cwd: resolve('apps', app),
       env: { ...ambiente, ...extra },
     })
@@ -83,6 +84,15 @@ export const prepararAmbiente = ({ nome, porta }) => {
     abertos.delete(processo)
   }
   const subirApi = () => subir('api')
+  /** Processo que liga o Postgres ao Kafka. */
+  const subirFila = (extra) => subir('api', extra, 'fila')
+  /** Programa da API que faz uma tarefa e termina. */
+  const executarDaApi = async (programa) => {
+    const processo = subir('api', {}, programa)
+    const codigo = await new Promise((ok) => processo.once('exit', ok))
+    abertos.delete(processo)
+    if (codigo !== 0) throw new Error(`${programa} terminou com ${codigo}`)
+  }
   const ligarWorker = (vm, dados, extra = {}) =>
     subir('worker', {
       ORQUESTRADOR_URL: API,
@@ -171,6 +181,9 @@ export const prepararAmbiente = ({ nome, porta }) => {
     pasta,
     criarBancos,
     subirApi,
+    subirFila,
+    executarDaApi,
+    bancoUrl: ambiente.DATABASE_URL,
     apiNoAr,
     ligarWorker,
     derrubar,

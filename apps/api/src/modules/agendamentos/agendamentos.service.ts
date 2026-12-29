@@ -45,6 +45,7 @@ export class AgendamentosService {
     const proximaEm = proximaOcorrencia({ ...dados, ancora }, new Date())
     if (dados.tipo === 'unica' && !proximaEm) throw this.dataPassada()
     return this.banco.transacao(async () => {
+      await this.exigirAgendada(dados.automacaoId)
       const agendamento = await this.repositorio.inserir({ ...dados, ancora, proximaEm })
       if (agendamento) await this.projecao.refazer(agendamento.id)
       return agendamento
@@ -54,6 +55,7 @@ export class AgendamentosService {
   alterar(id: string, dados: AgendamentoEntrada) {
     return this.banco.transacao(async () => {
       const atual = await this.travar(id)
+      await this.exigirAgendada(dados.automacaoId)
       const mudouRegra = this.mudouRegra(atual, dados)
       // Mudar só o nome ou o pool não reinicia a contagem dos intervalos
       const ancora = mudouRegra ? this.calcularAncora(dados) : atual.ancora
@@ -90,9 +92,27 @@ export class AgendamentosService {
   }
 
   /** Execução manual: ignora calendário e pausa, porque foi uma pessoa que pediu. */
-  async executar(id: string, parametros: Parametros | undefined, autor: string) {
+  executar(id: string, parametros: Parametros | undefined, autor: string) {
+    return this.criarManual(() => this.travar(id), parametros, autor)
+  }
+
+  /** O mesmo para uma automação do tipo execução, pelo agendamento que o sistema mantém para ela. */
+  executarTecnico(id: string, parametros: Parametros | undefined, autor: string) {
+    const travar = async () => {
+      const agendamento = await this.repositorio.travar(id)
+      if (!agendamento) throw naoEncontrado('Automação')
+      return agendamento
+    }
+    return this.criarManual(travar, parametros, autor)
+  }
+
+  private async criarManual(
+    travar: () => Promise<LinhaAgendamento>,
+    parametros: Parametros | undefined,
+    autor: string,
+  ) {
     const execucao = await this.banco.transacao(async () => {
-      const agendamento = await this.travar(id)
+      const agendamento = await travar()
       return this.ciclo.criar(agendamento, {
         origem: 'manual',
         previstoPara: new Date(),
@@ -142,8 +162,17 @@ export class AgendamentosService {
 
   private async travar(id: string) {
     const agendamento = await this.repositorio.travar(id)
-    if (!agendamento) throw naoEncontrado('Agendamento')
+    // O criado pelo sistema é mantido pelo cadastro da automação
+    if (!agendamento || agendamento.tecnico) throw naoEncontrado('Agendamento')
     return agendamento
+  }
+
+  private async exigirAgendada(automacaoId: string) {
+    const tipo = await this.repositorio.tipoDaAutomacao(automacaoId)
+    if (tipo && tipo !== 'agendada')
+      throw new ErroApi(409, 'tipo_nao_permite', 'Só automações do tipo Agendada têm agendamentos.', {
+        automacaoId: 'Escolha uma automação do tipo Agendada',
+      })
   }
 
   private mudouRegra(atual: LinhaAgendamento, dados: AgendamentoEntrada) {

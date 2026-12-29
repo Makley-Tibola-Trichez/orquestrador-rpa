@@ -4,9 +4,10 @@ import {
   INSTAVEL_MS,
   OFFLINE_MS,
   type Presenca,
+  type VariaveisDaVm,
   type WorkerEntrada,
 } from '@repo/models'
-import { ErroApi, naoEncontrado } from '@repo/servidor'
+import { cifrar, decifrar, ErroApi, naoEncontrado } from '@repo/servidor'
 import { BancoService } from '../../db/banco.service'
 import { env } from '../../env'
 import { AuditoriaService } from '../auditoria/auditoria.service'
@@ -86,6 +87,40 @@ export class WorkersService {
     this.conexoes.derrubar(id)
     await this.auth.admin('DELETE', `clientes/${vm.clientId}`)
     await this.auditoria.registrar(autor, 'vm.remover', vm.nome)
+  }
+
+  /** O valor das sigilosas nunca sai daqui para a tela. */
+  async listarVariaveis(id: string): Promise<VariaveisDaVm> {
+    await this.obter(id)
+    const linhas = await this.repositorio.listarVariaveis(id)
+    return {
+      variaveis: linhas.map(({ nome, sigilosa, valorCifrado }) => ({
+        nome,
+        sigilosa,
+        valor: sigilosa ? null : decifrar(valorCifrado, env.CHAVE_CIFRA),
+      })),
+    }
+  }
+
+  /** Troca todas as variáveis da VM. Valem a partir da próxima execução. */
+  async gravarVariaveis(id: string, { variaveis }: VariaveisDaVm, autor: string) {
+    await this.banco.transacao(async () => {
+      const vm = await this.repositorio.travar(id)
+      if (!vm) throw naoEncontrado('VM')
+      const gravadas = new Map((await this.repositorio.listarVariaveis(id)).map((v) => [v.nome, v]))
+      const novas = variaveis.map(({ nome, valor, sigilosa }) => {
+        if (valor !== null) return { nome, sigilosa, valorCifrado: cifrar(valor, env.CHAVE_CIFRA) }
+        // Sem valor só dá para manter o que já era sigiloso: assim ninguém revela um sigiloso desmarcando a opção
+        const atual = gravadas.get(nome)
+        if (!atual?.sigilosa || !sigilosa)
+          throw new ErroApi(400, 'sem_valor', `Informe o valor de ${nome}.`, {
+            variaveis: `${nome} sem valor`,
+          })
+        return { nome, sigilosa, valorCifrado: atual.valorCifrado }
+      })
+      await this.repositorio.substituirVariaveis(id, novas)
+      await this.auditoria.registrar(autor, 'vm.variaveis', vm.nome)
+    })
   }
 
   /** Confere o token que a VM envia ao conectar. Devolve `undefined` se ela não pode entrar. */

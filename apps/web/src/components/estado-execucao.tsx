@@ -1,9 +1,13 @@
-import type { EstadoExecucao, Execucao } from '@repo/models'
+import type { EstadoExecucao, EstadoItem, Execucao } from '@repo/models'
 import { Badge } from '@repo/shared'
-import { ESTADOS } from '~/lib/formato'
+import { ESTADOS, ESTADOS_DO_ITEM } from '~/lib/formato'
 
 export const SeloEstado = ({ estado }: { estado: EstadoExecucao }) => (
   <Badge variant={ESTADOS[estado].variante}>{ESTADOS[estado].rotulo}</Badge>
+)
+
+export const SeloItem = ({ estado }: { estado: EstadoItem }) => (
+  <Badge variant={ESTADOS_DO_ITEM[estado].variante}>{ESTADOS_DO_ITEM[estado].rotulo}</Badge>
 )
 
 /** Só uma execução pulada por alguém fica como "não rodou" antes da hora dela. */

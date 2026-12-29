@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common'
-import { ESTADOS_FINAIS, type FiltroExecucoes } from '@repo/models'
-import { and, asc, desc, eq, getTableColumns, gt, inArray, lt, not, or, type SQL, sql } from 'drizzle-orm'
+import { ESTADOS_FINAIS, type FiltroExecucoes, type OrigemExecucao } from '@repo/models'
+import { and, asc, desc, eq, getTableColumns, gt, inArray, lt, ne, not, or, type SQL, sql } from 'drizzle-orm'
 import { BancoService } from '../../db/banco.service'
 import {
   agendamentos,
@@ -38,6 +38,8 @@ export class ExecucoesRepository {
       filtro.automacaoId ? eq(execucoes.automacaoId, filtro.automacaoId) : undefined,
       filtro.agendamentoId ? eq(execucoes.agendamentoId, filtro.agendamentoId) : undefined,
       filtro.poolId ? eq(execucoes.poolId, filtro.poolId) : undefined,
+      filtro.origem === 'fila' ? eq(execucoes.origem, 'fila') : undefined,
+      filtro.origem === 'comum' ? ne(execucoes.origem, 'fila') : undefined,
     )
     const [itens, total] = await Promise.all([
       this.comNomes(onde)
@@ -182,6 +184,10 @@ export class ExecucoesRepository {
     return execucao
   }
 
+  async remover(id: string) {
+    await this.banco.conexao.delete(execucoes).where(eq(execucoes.id, id))
+  }
+
   async inserirTransicao(dados: typeof transicoes.$inferInsert) {
     await this.banco.conexao.insert(transicoes).values(dados)
   }
@@ -216,15 +222,21 @@ export class ExecucoesRepository {
     return rows
   }
 
-  /** Passou de uma vez e meia a mediana do agendamento, com pelo menos 5 execuções de referência. */
+  /** Passou de uma vez e meia a mediana das últimas 100 do agendamento, com pelo menos 5 de referência. */
   async listarDemoradas() {
-    const { rows } = await this.banco.conexao.execute<{ id: string; nome: string }>(sql`
-      select e.id, g.nome from execucoes e join agendamentos g on g.id = e.agendamento_id
+    const { rows } = await this.banco.conexao.execute<{
+      id: string
+      nome: string
+      automacaoId: string
+      origem: OrigemExecucao
+    }>(sql`
+      select e.id, g.nome, e.automacao_id as "automacaoId", e.origem from execucoes e join agendamentos g on g.id = e.agendamento_id
       cross join lateral (
         select count(*) as total,
           percentile_cont(0.5) within group (order by extract(epoch from t.encerrada_em - t.iniciada_em)) as mediana
-        from tentativas t join execucoes x on x.id = t.execucao_id
-        where x.agendamento_id = g.id and t.resultado = 'concluida') m
+        from (select x.id from execucoes x where x.automacao_id = e.automacao_id and x.agendamento_id = g.id
+          and x.estado = 'concluida' order by x.previsto_para desc limit 100) r
+        join tentativas t on t.execucao_id = r.id and t.resultado = 'concluida') m
       join tentativas atual on atual.execucao_id = e.id and atual.encerrada_em is null
       where e.estado = 'em_execucao' and e.demorando_desde is null and m.total >= 5
         and extract(epoch from now() - atual.iniciada_em) > greatest(60, m.mediana * 1.5)`)

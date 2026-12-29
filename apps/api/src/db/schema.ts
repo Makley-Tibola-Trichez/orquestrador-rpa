@@ -1,4 +1,13 @@
-import type { EstadoExecucao, Parametros, Resultado, TipoAgendamento, TipoEvento } from '@repo/models'
+import type {
+  EstadoExecucao,
+  EstadoItem,
+  OrigemExecucao,
+  Parametros,
+  Resultado,
+  TipoAgendamento,
+  TipoAutomacao,
+  TipoEvento,
+} from '@repo/models'
 import { sql } from 'drizzle-orm'
 import {
   type AnyPgColumn,
@@ -56,8 +65,15 @@ export const automacoes = pgTable('automacoes', {
   cancelamentoCooperativo: boolean().notNull().default(false),
   mostrarJanela: boolean().notNull().default(false),
   codigosSemRetentativa: text().notNull().default(''),
-  limite: integer().notNull().default(1),
-  tempoLimiteMin: integer().notNull().default(60),
+  tipo: text().$type<TipoAutomacao>().notNull().default('agendada'),
+  /** Nulo nas agendadas, em que cada agendamento escolhe o pool. */
+  poolId: uuid().references((): AnyPgColumn => pools.id),
+  prioridade: integer().notNull().default(0),
+  /** Nulo, só na fila: sem limite próprio. */
+  limite: integer().default(1),
+  /** Nulo, só na fila: sem limite de tempo. */
+  tempoLimiteMin: integer().default(60),
+  repetirInterrompida: boolean().notNull().default(false),
   retentativas: integer().notNull().default(0),
   esperaRetentativaS: integer().notNull().default(60),
   ativo: boolean().notNull().default(true),
@@ -68,6 +84,8 @@ export const pools = pgTable('pools', {
   nome: text().notNull().unique(),
   descricao: text().notNull().default(''),
   limitePorVm: integer().notNull().default(1),
+  /** Vagas de fila por VM, separadas das de cima. */
+  limiteFilaPorVm: integer().notNull().default(0),
   pausado: boolean().notNull().default(false),
 })
 
@@ -85,6 +103,20 @@ export const workers = pgTable('workers', {
   ultimoSinalEm: instante(),
   offlineAvisado: boolean().notNull().default(true),
 })
+
+/** Variáveis de ambiente de uma VM. Todas cifradas; as sigilosas também não voltam para a tela. */
+export const workersVariaveis = pgTable(
+  'workers_variaveis',
+  {
+    workerId: uuid()
+      .notNull()
+      .references(() => workers.id, { onDelete: 'cascade' }),
+    nome: text().notNull(),
+    valorCifrado: text().notNull(),
+    sigilosa: boolean().notNull().default(false),
+  },
+  (t) => [primaryKey({ columns: [t.workerId, t.nome] })],
+)
 
 export const calendarios = pgTable('calendarios', {
   id: id(),
@@ -110,7 +142,7 @@ export const agendamentos = pgTable(
     inicioLocal: text().notNull().default(''),
     fuso: text().notNull(),
     parametros: jsonb().$type<Parametros>().notNull().default({}),
-    prioridade: text().$type<'normal' | 'alta'>().notNull().default('normal'),
+    prioridade: integer().notNull().default(0),
     sobreposicao: text()
       .$type<'ignorar_nova' | 'enfileirar' | 'cancelar_anterior' | 'simultanea'>()
       .notNull(),
@@ -124,12 +156,20 @@ export const agendamentos = pgTable(
     ancora: instante().notNull(),
     proximaEm: instante(),
     arquivadoEm: instante(),
+    /**
+     * Criado pelo sistema para automações dos tipos execução e fila, que não têm agendamento próprio. Existe
+     * porque toda execução e todo total pertencem a um agendamento. Não aparece na tela.
+     */
+    tecnico: boolean().notNull().default(false),
   },
   (t) => [
     index()
       .on(t.proximaEm)
       .where(sql`${t.ativo} and ${t.arquivadoEm} is null`),
     index().on(t.automacaoId),
+    uniqueIndex('agendamentos_tecnico_index')
+      .on(t.automacaoId)
+      .where(sql`${t.tecnico}`),
   ],
 )
 
@@ -162,7 +202,8 @@ export const execucoes = pgTable(
       .notNull()
       .references(() => pools.id),
     workerId: uuid().references(() => workers.id),
-    origem: text().$type<'agendada' | 'manual'>().notNull(),
+    origem: text().$type<OrigemExecucao>().notNull(),
+    itemId: uuid().references((): AnyPgColumn => filaItens.id),
     estado: text().$type<EstadoDb>().notNull(),
     motivo: text(),
     prioridade: integer().notNull().default(0),
@@ -177,7 +218,7 @@ export const execucoes = pgTable(
     tentativaAtual: integer().notNull().default(0),
     parametros: jsonb().$type<Parametros>().notNull(),
     // Copiados do cadastro na criação: editar o cadastro não muda o histórico
-    tempoLimiteMin: integer().notNull(),
+    tempoLimiteMin: integer(),
     retentativas: integer().notNull(),
     esperaRetentativaS: integer().notNull(),
     tempoManualMin: doublePrecision().notNull(),
@@ -195,6 +236,9 @@ export const execucoes = pgTable(
     index().on(t.estado, t.disponivelEm),
     index().on(t.automacaoId, t.previstoPara),
     index().on(t.previstoPara),
+    index()
+      .on(t.itemId)
+      .where(sql`${t.itemId} is not null`),
   ],
 )
 
@@ -259,6 +303,131 @@ export const resumos = pgTable(
     economiaS: doublePrecision().notNull().default(0),
   },
   (t) => [primaryKey({ columns: [t.agendamentoId, t.dia] })],
+)
+
+// ---- Filas
+
+/** Situação da fila de uma automação. A configuração fica no cadastro da própria automação. */
+export const filas = pgTable('filas', {
+  automacaoId: uuid()
+    .primaryKey()
+    .references(() => automacoes.id, { onDelete: 'cascade' }),
+  pausada: boolean().notNull().default(false),
+  motivoPausa: text(),
+  /** Itens que terminaram mal em sequência. Zera no primeiro que dá certo. */
+  falhasSeguidas: integer().notNull().default(0),
+  /** Último alerta de itens com erro, para não avisar a cada item. */
+  alertadaEm: instante(),
+})
+
+/**
+ * VMs que podem receber itens da fila. Sem nenhuma, valem todas as do pool. Por isso uma VM escolhida não
+ * pode ser excluída: apagar a última daqui liberaria a fila para as outras.
+ */
+export const filasVms = pgTable(
+  'filas_vms',
+  {
+    filaId: uuid()
+      .notNull()
+      .references(() => filas.automacaoId, { onDelete: 'cascade' }),
+    workerId: uuid()
+      .notNull()
+      .references(() => workers.id),
+  },
+  (t) => [primaryKey({ columns: [t.filaId, t.workerId] })],
+)
+
+export const filaItens = pgTable(
+  'fila_itens',
+  {
+    id: id(),
+    filaId: uuid()
+      .notNull()
+      .references(() => filas.automacaoId),
+    referencia: text().notNull(),
+    /** Conteúdo em JSON. Nulo depois de apagado pela retenção. */
+    dadosCifrados: text(),
+    estado: text().$type<EstadoItem>().notNull().default('recebido'),
+    motivo: text(),
+    prioridade: integer().notNull().default(0),
+    disponivelEm: instante().notNull().defaultNow(),
+    /** Entregas já feitas desde o registro ou desde a última vez que foi reaberto. */
+    tentativas: integer().notNull().default(0),
+    /** Última execução. Fica vazio quando ela é apagada pela limpeza. */
+    execucaoId: uuid().references((): AnyPgColumn => execucoes.id, { onDelete: 'set null' }),
+    autor: text().notNull(),
+    criadoEm: criadoEm(),
+    atualizadoEm: criadoEm(),
+    encerradoEm: instante(),
+  },
+  (t) => [
+    uniqueIndex().on(t.filaId, t.referencia),
+    index()
+      .on(t.filaId, t.prioridade.desc().nullsFirst(), t.disponivelEm, t.criadoEm)
+      .where(sql`${t.estado} = 'disponivel'`),
+    index().on(t.filaId, t.estado),
+    index().on(t.filaId, t.criadoEm),
+    index()
+      .on(t.atualizadoEm)
+      .where(sql`${t.estado} = 'recebido'`),
+    index()
+      .on(t.encerradoEm)
+      .where(sql`${t.dadosCifrados} is not null`),
+    index()
+      .on(t.execucaoId)
+      .where(sql`${t.execucaoId} is not null`),
+  ],
+)
+
+export const filaItensHistorico = pgTable(
+  'fila_itens_historico',
+  {
+    id: bigserial({ mode: 'number' }).primaryKey(),
+    itemId: uuid()
+      .notNull()
+      .references(() => filaItens.id, { onDelete: 'cascade' }),
+    de: text().$type<EstadoItem>(),
+    para: text().$type<EstadoItem>().notNull(),
+    motivo: text(),
+    autor: text().notNull(),
+    /** Sem chave estrangeira: o histórico continua depois que a execução é apagada. */
+    execucaoId: uuid(),
+    em: criadoEm(),
+  },
+  (t) => [index().on(t.itemId)],
+)
+
+/**
+ * Mensagens esperando o envio ao Kafka. São gravadas na mesma transação da mudança que anunciam, então uma
+ * não existe sem a outra. O processo `fila` envia e apaga.
+ */
+export const outbox = pgTable('outbox', {
+  id: bigserial({ mode: 'number' }).primaryKey(),
+  topico: text().$type<'itens' | 'dlq'>().notNull(),
+  chave: text().notNull(),
+  conteudo: jsonb().$type<Record<string, unknown>>().notNull(),
+  em: criadoEm(),
+})
+
+/** Sistemas externos que registram itens. */
+export const integracoes = pgTable('integracoes', {
+  id: id(),
+  nome: text().notNull().unique(),
+  clientId: text().notNull().unique(),
+  ativo: boolean().notNull().default(true),
+})
+
+export const integracoesFilas = pgTable(
+  'integracoes_filas',
+  {
+    integracaoId: uuid()
+      .notNull()
+      .references(() => integracoes.id, { onDelete: 'cascade' }),
+    filaId: uuid()
+      .notNull()
+      .references(() => filas.automacaoId, { onDelete: 'cascade' }),
+  },
+  (t) => [primaryKey({ columns: [t.integracaoId, t.filaId] })],
 )
 
 export const variaveis = pgTable('variaveis', {

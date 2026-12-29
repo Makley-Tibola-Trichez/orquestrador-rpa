@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common'
 import { and, count, eq, getTableColumns, isNull, lt } from 'drizzle-orm'
 import { BancoService } from '../../db/banco.service'
-import { pools, tentativas, workers } from '../../db/schema'
+import { pools, tentativas, workers, workersVariaveis } from '../../db/schema'
 
 export type LinhaVm = typeof workers.$inferSelect
 
@@ -73,6 +73,25 @@ export class WorkersRepository {
 
   async remover(id: string) {
     await this.banco.conexao.delete(workers).where(eq(workers.id, id))
+  }
+
+  listarVariaveis(id: string) {
+    return this.banco.conexao
+      .select()
+      .from(workersVariaveis)
+      .where(eq(workersVariaveis.workerId, id))
+      .orderBy(workersVariaveis.nome)
+  }
+
+  /** Troca todas pelas informadas. */
+  async substituirVariaveis(
+    id: string,
+    novas: Array<Omit<typeof workersVariaveis.$inferInsert, 'workerId'>>,
+  ) {
+    const { conexao } = this.banco
+    await conexao.delete(workersVariaveis).where(eq(workersVariaveis.workerId, id))
+    if (novas.length > 0)
+      await conexao.insert(workersVariaveis).values(novas.map((nova) => ({ ...nova, workerId: id })))
   }
 
   /** VMs que sumiram desde o instante informado, marcadas para o aviso sair uma vez só. */

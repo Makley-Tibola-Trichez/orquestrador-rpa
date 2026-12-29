@@ -1,6 +1,17 @@
 import { ConfirmDialog, PageHeader } from '@repo/global'
 import { ehFinal } from '@repo/models'
-import { Alert, AlertDescription, Button, buttonVariants, Progress } from '@repo/shared'
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  buttonVariants,
+  Progress,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@repo/shared'
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -29,6 +40,8 @@ export const TelaExecucao = ({ id }: { id: string }) => {
   const final = ehFinal(e.estado)
   const futura = podePular(e) || foiPulada(e)
   const tentativa = e.tentativas.find((t) => t.id === escolhida) ?? e.tentativas.at(-1)
+  // A mais recente no topo. Sem escolha, a tela acompanha a última, mesmo que surja outra
+  const opcoes = e.tentativas.toReversed().map((t) => ({ value: t.id, label: `Tentativa ${t.numero}` }))
   const dados: Array<[string, string]> = [
     ['Previsto para', dataHora(e.previstoPara)],
     ['Início', dataHora(e.iniciadaEm)],
@@ -56,8 +69,18 @@ export const TelaExecucao = ({ id }: { id: string }) => {
             >
               Ver automação
             </Link>
+            {e.itemId ? (
+              <Link
+                to="/filas/$id"
+                params={{ id: e.automacaoId }}
+                search={{ item: e.itemId }}
+                className={buttonVariants({ variant: 'outline' })}
+              >
+                Ver item
+              </Link>
+            ) : null}
             {futura ? <AcaoPular execucao={e} /> : null}
-            {final && !futura ? (
+            {final && !futura && !e.itemId ? (
               <Button loading={reexecutar.isPending} onClick={() => reexecutar.mutate(undefined)}>
                 Executar de novo
               </Button>
@@ -98,18 +121,26 @@ export const TelaExecucao = ({ id }: { id: string }) => {
           </div>
         ))}
       </dl>
-      {e.tentativas.length > 1 ? (
-        <div className="flex flex-wrap gap-2">
-          {e.tentativas.map((t) => (
-            <Button
-              key={t.id}
-              size="sm"
-              variant={t.id === tentativa?.id ? 'secondary' : 'outline'}
-              onClick={() => setEscolhida(t.id)}
-            >
-              Tentativa {t.numero}
-            </Button>
-          ))}
+      {tentativa && opcoes.length > 1 ? (
+        <div className="w-56">
+          <Select
+            items={opcoes}
+            value={tentativa.id}
+            onValueChange={(valor) =>
+              setEscolhida(valor === e.tentativas.at(-1)?.id ? undefined : String(valor))
+            }
+          >
+            <SelectTrigger aria-label="Escolher a tentativa">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {opcoes.map((opcao) => (
+                <SelectItem key={opcao.value} value={opcao.value}>
+                  {opcao.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       ) : null}
       {tentativa ? (

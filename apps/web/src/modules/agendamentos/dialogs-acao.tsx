@@ -18,7 +18,7 @@ import { useAcao } from '~/hooks/use-acao'
 import { api } from '~/lib/api'
 import { consultas } from '~/lib/consultas'
 import { hoje } from '~/lib/formato'
-import { parametrosTextoSchema } from './agendamento.form'
+import { parametrosTextoSchema } from '~/lib/parametros'
 import { Previa } from './previa'
 
 const executarFormSchema = z.object({ parametros: parametrosTextoSchema })

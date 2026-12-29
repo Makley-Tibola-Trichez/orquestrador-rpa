@@ -32,6 +32,7 @@ import { useAcao } from '~/hooks/use-acao'
 import { api, salvarEm } from '~/lib/api'
 import { consultas } from '~/lib/consultas'
 import { dataHora } from '~/lib/formato'
+import { DialogVariaveis } from './dialog-variaveis'
 
 const PRESENCAS: Record<
   Presenca,
@@ -44,7 +45,7 @@ const PRESENCAS: Record<
 
 type Aberto =
   | { tipo: 'pool' | 'excluir-pool'; pool?: Pool }
-  | { tipo: 'vm' | 'excluir-vm' | 'segredo'; vm?: WorkerResumo }
+  | { tipo: 'vm' | 'excluir-vm' | 'segredo' | 'variaveis'; vm?: WorkerResumo }
 
 /** Única configuração feita na VM, uma vez. O resto chega com cada execução. */
 const arquivoEnv = (c: CredencialWorker) =>
@@ -101,7 +102,7 @@ export const TelaMaquinas = () => {
     <div className="flex flex-col gap-6">
       <PageHeader
         title="Pools e VMs"
-        description="Um pool agrupa VMs equivalentes. Cada agendamento escolhe um pool."
+        description="Um pool agrupa VMs equivalentes. Cada automação ou agendamento escolhe um pool."
         actions={
           <>
             <Button variant="outline" onClick={() => setAberto({ tipo: 'pool' })}>
@@ -130,6 +131,7 @@ export const TelaMaquinas = () => {
           },
           { titulo: 'VMs online', celula: (p) => `${p.vmsOnline} de ${p.vms}` },
           { titulo: 'Simultâneas por VM', celula: (p) => p.limitePorVm },
+          { titulo: 'Itens de fila por VM', celula: (p) => p.limiteFilaPorVm || 'Desligado' },
           { titulo: 'Rodando', celula: (p) => p.rodando },
           { titulo: 'Na fila', celula: (p) => p.naFila },
           {
@@ -194,6 +196,9 @@ export const TelaMaquinas = () => {
             celula: (vm) => (
               <RowActionsMenu label={`Ações de ${vm.nome}`}>
                 <DropdownMenuItem onClick={() => setAberto({ tipo: 'vm', vm })}>Editar</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setAberto({ tipo: 'variaveis', vm })}>
+                  Variáveis de ambiente
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setAberto({ tipo: 'segredo', vm })}>
                   Gerar novo segredo
                 </DropdownMenuItem>
@@ -211,20 +216,31 @@ export const TelaMaquinas = () => {
         <DialogFormulario
           titulo={aberto.pool ? 'Editar pool' : 'Novo pool'}
           schema={poolEntradaSchema}
-          valores={aberto.pool ?? { nome: '', descricao: '', limitePorVm: 1, pausado: false }}
+          valores={
+            aberto.pool ?? { nome: '', descricao: '', limitePorVm: 1, limiteFilaPorVm: 0, pausado: false }
+          }
           salvar={salvarEm('pools', aberto.pool?.id)}
-          recursos={['pools', 'agendamentos', 'workers']}
+          recursos={['pools', 'agendamentos', 'workers', 'filas']}
           fechar={fechar}
         >
-          <FormInput name="nome" label="Nome" required className="md:col-span-4" />
+          <FormInput name="nome" label="Nome" required className="md:col-span-6" />
           <FormInput
             name="limitePorVm"
             label="Simultâneas por VM"
             type="number"
             min={1}
-            helper="Use 1 se o robô usa a tela."
+            helper="Agendadas e sob demanda. Use 1 se o robô usa a tela."
             required
-            className="md:col-span-2"
+            className="md:col-span-3"
+          />
+          <FormInput
+            name="limiteFilaPorVm"
+            label="Itens de fila por VM"
+            type="number"
+            min={0}
+            helper="Vagas à parte, que se somam às de cima. Com 0, o pool não atende filas."
+            required
+            className="md:col-span-3"
           />
           <FormInput name="descricao" label="Descrição" className="md:col-span-6" />
           <FormSwitch
@@ -256,6 +272,7 @@ export const TelaMaquinas = () => {
           <FormSwitch name="ativo" label="Ativa (pode se conectar)" className="md:col-span-3" />
         </DialogFormulario>
       ) : null}
+      {aberto?.tipo === 'variaveis' && aberto.vm ? <DialogVariaveis vm={aberto.vm} fechar={fechar} /> : null}
       {aberto?.tipo === 'segredo' && aberto.vm ? (
         <ConfirmDialog
           title={`Gerar novo segredo para ${aberto.vm.nome}?`}

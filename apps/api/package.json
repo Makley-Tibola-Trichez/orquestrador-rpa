@@ -5,13 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch --clear-screen=false src/main.ts",
-    "build": "esbuild src/main.ts --bundle --platform=node --target=node22 --format=esm --outdir=dist --sourcemap --packages=external --alias:@repo/auth=../../packages/auth/src/index.ts --alias:@repo/models=../../packages/models/src/index.ts --alias:@repo/servidor=../../packages/servidor/src/index.ts",
+    "build": "esbuild src/main.ts src/fila.ts src/topicos.ts --bundle --platform=node --target=node22 --format=esm --outdir=dist --sourcemap --packages=external --alias:@repo/auth=../../packages/auth/src/index.ts --alias:@repo/models=../../packages/models/src/index.ts --alias:@repo/servidor=../../packages/servidor/src/index.ts",
+    "dev:fila": "tsx watch --clear-screen=false src/fila.ts",
+    "topicos": "tsx src/topicos.ts",
     "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
+    "@confluentinc/kafka-javascript": "catalog:",
     "@nestjs/common": "catalog:",
     "@nestjs/core": "catalog:",
     "@nestjs/platform-express": "catalog:",

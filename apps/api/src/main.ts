@@ -19,6 +19,8 @@ app.disable('x-powered-by')
 app.setGlobalPrefix('api')
 // Antes das rotas, para repassar o corpo dos pedidos sem ler
 ligarGatewayDeAutenticacao(app)
+// Um lote de itens de fila passa do padrão de 100 KB
+app.useBodyParser('json', { limit: '5mb' })
 app.useGlobalFilters(new FiltroErros())
 app.enableShutdownHooks()
 await app.listen(env.API_PORT)

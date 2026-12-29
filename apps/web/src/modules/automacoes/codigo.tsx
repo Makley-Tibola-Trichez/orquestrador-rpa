@@ -6,6 +6,11 @@ const VARIAVEIS = `RPA_PARAMETROS_ARQUIVO     arquivo JSON com os parâmetros
 RPA_CANCELAMENTO_ARQUIVO   passa a existir quando alguém cancela
 RPA_EXECUCAO_ID            ID da execução
 RPA_TENTATIVA_NUMERO       1 na primeira vez, 2 na primeira repetição`
+const VARIAVEIS_DO_ITEM = `
+$ItemJson                  só no comando: dados do item em um argumento
+RPA_ITEM_ID                ID do item
+RPA_ITEM_REFERENCIA        referência dada por quem registrou
+O arquivo de parâmetros também traz "item": id, referencia, tentativa e dados`
 const SINAIS = `@rpa {"tipo":"fase","nome":"Baixando extratos"}
 @rpa {"tipo":"progresso","valor":40}
 @rpa {"tipo":"itens","quantidade":128}`
@@ -33,7 +38,10 @@ export const Codigo = ({ automacao: a }: { automacao: AutomacaoResumo }) => {
         {a.comando ? <Copiavel titulo="Comando" texto={a.comando} /> : null}
       </section>
       <section className="grid gap-4 rounded-card bg-card p-5 shadow-low lg:grid-cols-2">
-        <Copiavel titulo="Variáveis que o programa recebe" texto={VARIAVEIS} />
+        <Copiavel
+          titulo="Variáveis que o programa recebe"
+          texto={a.tipo === 'fila' ? VARIAVEIS + VARIAVEIS_DO_ITEM : VARIAVEIS}
+        />
         <Copiavel titulo="Opcional: linhas de log que mostram o andamento" texto={SINAIS} />
       </section>
     </div>
