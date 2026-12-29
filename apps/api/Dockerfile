@@ -15,6 +15,8 @@ RUN pnpm --filter @repo/api deploy --prod --legacy /saida
 RUN cp -r apps/api/dist apps/api/drizzle /saida/ && mkdir -p /packages/auth && cp -r packages/auth/drizzle /packages/auth/
 
 FROM node:22-bookworm-slim
+# Certificados raiz, para o Kafka com TLS
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 WORKDIR /app/apps/api
 COPY --from=build /saida ./

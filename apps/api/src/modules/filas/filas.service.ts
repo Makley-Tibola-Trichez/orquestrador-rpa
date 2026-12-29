@@ -192,7 +192,7 @@ export class FilasService {
   }
 
   private apresentar(linha: LinhaFila): Fila {
-    const { configurada, poolPausado, vagasPorVm, vms, vmsOnline, ...fila } = linha
+    const { configurada, poolPausado, semKafka, vagasPorVm, vms, vmsOnline, ...fila } = linha
     const motivos: Array<[boolean, string]> = [
       [!linha.ativo, 'A automação está desativada'],
       [!configurada, 'Configure o comando da automação'],
@@ -201,6 +201,10 @@ export class FilasService {
       [vagasPorVm === 0, 'O pool não tem vagas para filas'],
       [vms === 0, 'Nenhuma VM do pool pode receber itens desta fila'],
       [vmsOnline === 0, 'Nenhuma VM desta fila está online'],
+      [
+        semKafka,
+        'Há itens que não passaram pelo Kafka. Confira se o processo da fila está ligado e o log dele',
+      ],
     ]
     return { ...fila, impedimento: motivos.find(([impede]) => impede)?.[1] ?? null }
   }

@@ -17,6 +17,7 @@ interface LinhaFila extends Record<string, unknown> {
   vagasPorVm: number
   vms: number
   vmsOnline: number
+  semKafka: boolean
   maisAntigoEm: string | null
   contagem: Partial<Record<EstadoItem, number>>
 }
@@ -64,6 +65,8 @@ export class FilasRepository {
         v.vms, v.online as "vmsOnline",
         (select ${iso(sql`min(i.criado_em)`)} from fila_itens i
           where i.fila_id = a.id and i.estado = 'disponivel') as "maisAntigoEm",
+        exists (select 1 from fila_itens i where i.fila_id = a.id and i.estado = 'recebido'
+          and i.criado_em < now() - interval '30 seconds') as "semKafka",
         coalesce((select jsonb_object_agg(c.estado, c.total) from (
           select i.estado, count(*)::int as total from fila_itens i where i.fila_id = a.id group by i.estado) c),
           '{}') as contagem

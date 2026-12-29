@@ -29,6 +29,7 @@ const ligarKafka = () =>
           }
         : {}),
     },
+    ...(env.KAFKA_CA_ARQUIVO ? { 'ssl.ca.location': env.KAFKA_CA_ARQUIVO } : {}),
   })
 
 const comAdmin = async <T>(

@@ -17,7 +17,15 @@ export class PublicadorService {
   constructor(@Inject(BancoService) private readonly banco: BancoService) {}
 
   async publicarTudo() {
-    while ((await this.publicarLote()) === LOTE);
+    try {
+      while ((await this.publicarLote()) === LOTE);
+    } catch (erro) {
+      // Alguns erros, como o de permissão, inutilizam o produtor para sempre: a próxima volta abre outro
+      const antigo = this.produtor
+      this.produtor = undefined
+      await antigo?.disconnect().catch(() => undefined)
+      throw erro
+    }
   }
 
   /**

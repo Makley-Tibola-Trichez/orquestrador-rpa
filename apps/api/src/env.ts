@@ -18,6 +18,8 @@ export const env = carregarEnv(
     /** Endereços separados por vírgula. */
     KAFKA_BROKERS: z.string().default(''),
     KAFKA_TLS: z.stringbool().default(false),
+    /** Arquivo .pem da autoridade que assinou o certificado do Kafka, quando ela é interna da empresa. */
+    KAFKA_CA_ARQUIVO: z.string().default(''),
     KAFKA_SASL_MECANISMO: z.enum(['plain', 'scram-sha-256', 'scram-sha-512']).default('plain'),
     /** Com usuário, a conexão usa SASL. */
     KAFKA_USUARIO: z.string().default(''),

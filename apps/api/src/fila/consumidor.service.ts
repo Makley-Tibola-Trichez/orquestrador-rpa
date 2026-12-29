@@ -1,9 +1,14 @@
+import { setTimeout as esperar } from 'node:timers/promises'
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { idSchema } from '@repo/models'
 import { z } from 'zod'
 import { BancoService } from '../db/banco.service'
 import { ItensRepository } from '../modules/filas/itens.repository'
+import { env } from '../env'
 import { conferirTopicos, criarConsumidor, TOPICOS } from './kafka'
+
+/** Prazo para o Kafka entregar as partições a este processo. */
+const SEGUNDOS_PARA_ENTRAR = 20
 
 const mensagemSchema = z.object({ itemId: idSchema })
 
@@ -49,7 +54,26 @@ export class ConsumidorService {
         await consumidor.commitOffsets([{ topic: batch.topic, partition: batch.partition, offset }])
       },
     })
-    this.log.log(`Recebendo itens de ${TOPICOS.itens.nome}`)
+    await this.confirmarParticoes(consumidor)
+  }
+
+  /**
+   * Conectar não basta: sem permissão no grupo, a biblioteca só tenta de novo, e os itens ficariam parados
+   * enquanto tudo parece certo.
+   */
+  private async confirmarParticoes(consumidor: ReturnType<typeof criarConsumidor>) {
+    for (let i = 0; i < SEGUNDOS_PARA_ENTRAR; i += 1) {
+      const total = consumidor.assignment().length
+      if (total > 0) {
+        this.log.log(`Recebendo itens de ${TOPICOS.itens.nome}, em ${total} partições`)
+        return
+      }
+      await esperar(1000)
+    }
+    this.log.error(
+      `Conectado, mas SEM RECEBER itens de ${TOPICOS.itens.nome}. Confira se o usuário do Kafka tem permissão ` +
+        `de leitura (READ) no tópico e no grupo "${env.KAFKA_GRUPO}", e se outro processo já usa esse grupo.`,
+    )
   }
 
   async parar() {
@@ -66,6 +90,12 @@ export class ConsumidorService {
     const invalidas = lidas.filter(({ itemId }) => !itemId)
     await this.banco.transacao(async () => {
       if (ids.length > 0) await this.itens.liberar(ids)
+      const alheios = ids.length > 0 ? await this.itens.contarInexistentes(ids) : 0
+      if (alheios > 0)
+        this.log.error(
+          `${alheios} mensagens são de itens que não existem neste banco. Este processo e a API precisam usar o ` +
+            'mesmo DATABASE_URL, e cada ambiente precisa do próprio KAFKA_PREFIXO_TOPICOS.',
+        )
       await this.itens.anunciar(
         invalidas.map(({ offset }) => ({
           topico: 'dlq',

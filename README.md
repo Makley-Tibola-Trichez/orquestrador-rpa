@@ -183,6 +183,25 @@ A `referencia` identifica o item. Registrar a mesma de novo devolve o item que j
 | Cinco falhas seguidas                     | A fila pausa e gera um alerta. Corrija a causa e retome na tela          |
 | O Kafka ou o processo da fila para        | O item é aceito e espera em **Recebido**. O que já estava liberado segue |
 
+### Tudo conecta, mas a fila não anda
+
+O estado em que o item para mostra onde está o problema:
+
+| Item parado em     | Confira                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------ |
+| **Recebido**       | O processo da fila está ligado, usa o mesmo `DATABASE_URL` da API e o log dele diz "Recebendo itens"         |
+| **Esperando vaga** | O aviso na tela da fila: pool sem **Itens de fila por VM**, VM offline, fila pausada ou automação desativada |
+| **Falhou**         | O log da execução, aberto pelo item                                                                          |
+
+O usuário do Kafka precisa destas permissões. Faltando a do grupo, tudo conecta e nada é recebido:
+
+| Recurso                                         | Operações                   |
+| ----------------------------------------------- | --------------------------- |
+| Tópicos `rpa.fila.itens.v1` e `rpa.fila.dlq.v1` | `DESCRIBE`, `READ`, `WRITE` |
+| Grupo `orquestrador-fila`                       | `READ`                      |
+
+Para criar os tópicos com `node dist/topicos.js`, precisa também de `CREATE`. Cada ambiente que divide o mesmo Kafka precisa do próprio `KAFKA_PREFIXO_TOPICOS`.
+
 Para itens em revisão, confira no sistema de destino: se a ação foi feita, marque como concluído; se não, reabra. A opção **Repetir sozinha se a VM cair ou o tempo acabar** dispensa a revisão, mas só deve ser ligada se a automação confere, antes de agir, se o item já foi feito.
 
 Os dados são apagados 30 dias depois do fim do item. A referência e o histórico ficam.

@@ -83,6 +83,11 @@ export class ItensRepository {
     return linhas.length
   }
 
+  async contarInexistentes(ids: string[]) {
+    const unicos = [...new Set(ids)]
+    return unicos.length - (await this.banco.conexao.$count(filaItens, inArray(filaItens.id, unicos)))
+  }
+
   /** Mensagem para o Kafka, gravada junto com a mudança que ela anuncia. */
   async anunciar(mensagens: Array<typeof outbox.$inferInsert>) {
     if (mensagens.length > 0) await this.banco.conexao.insert(outbox).values(mensagens)
